@@ -11,7 +11,7 @@
 # Bewusst KEINE "# syntax="-Zeile (Begruendung im Dockerfile der API).
 
 # ---- Quelle der Programmdatei und der Mountpunkte ----
-FROM goacme/lego:v5.9.0@sha256:25e4405a2a400f7d6a2b2802659b72972555805eb9b91a634def160cf69a47ef AS lego
+FROM goacme/lego:v5.10.0@sha256:433f118def4a00a75abe7737ae28e26f03e5250ae14a5f5195b471371c0eaef2 AS lego
 
 # Mountpunkte fuer die Volumes (E-5-80). Das Laufzeit-Image hat keine Shell,
 # deshalb entstehen Besitz und Rechte vollstaendig hier und werden unten
