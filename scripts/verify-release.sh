@@ -97,9 +97,15 @@ verify_opts=(
 # der Digest, den gh als subject nennt.
 if [ -z "${digest}" ]; then
   attest_group_start "Tag ${RELEASE_TAG} aufloesen (verifiziert)"
-  resolved="$(gh attestation verify "oci://${release_ref}" "${verify_opts[@]}" \
-    --format json --jq '.[].verificationResult.statement.subject[].digest.sha256')" \
-    || attest_fail 3 "Freigabe-Nachweis fuer ${release_ref} nicht verifiziert."
+  attest_gh_require
+  code=0
+  resolved="$(attest_gh attestation verify "oci://${release_ref}" "${verify_opts[@]}" \
+    --format json --jq '.[].verificationResult.statement.subject[].digest.sha256')" || code=$?
+  if [ "${code}" != "0" ]; then
+    attest_gh_timed_out "${code}" \
+      && attest_fail 3 "Freigabe-Nachweis fuer ${release_ref}: $(attest_gh_timeout_text "${code}")."
+    attest_fail 3 "Freigabe-Nachweis fuer ${release_ref} nicht verifiziert."
+  fi
   [[ "${resolved}" =~ ^[0-9a-f]{64}$ ]] \
     || attest_fail 3 "Tag ${RELEASE_TAG} ergab keinen eindeutigen Digest: '${resolved}'"
   digest="sha256:${resolved}"
@@ -118,9 +124,14 @@ attest_verify_ok "Freigabe-Nachweis (aus der Registry geladen)" "${RELEASE_PREDI
 # Fehler kann gh/gojq vor dem Abbruch schon Zeilen ausgegeben haben
 # (gemessen am 2026-11-23); verwendet wird die Ausgabe nur bei Exit 0.
 attest_group_start "Fakten der Freigabe"
-if ! facts="$(gh attestation verify "${ATTEST_SUBJECT}" "${verify_opts[@]}" \
-  --format json --jq "${RELEASE_FACTS}")"; then
+attest_gh_require
+code=0
+facts="$(attest_gh attestation verify "${ATTEST_SUBJECT}" "${verify_opts[@]}" \
+  --format json --jq "${RELEASE_FACTS}")" || code=$?
+if [ "${code}" != "0" ]; then
   printf '%s\n' "${facts}"
+  attest_gh_timed_out "${code}" \
+    && attest_fail 3 "Fakten der Freigabe: $(attest_gh_timeout_text "${code}")."
   attest_fail 3 "Fakten der Freigabe nicht lesbar oder ungueltig."
 fi
 printf '%s\n' "${facts}"

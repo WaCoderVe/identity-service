@@ -86,6 +86,7 @@ done
 command -v docker >/dev/null 2>&1 || fail 2 "docker wurde nicht gefunden."
 command -v stat >/dev/null 2>&1 || fail 2 "stat wurde nicht gefunden."
 command -v cmp >/dev/null 2>&1 || fail 2 "cmp wurde nicht gefunden."
+command -v timeout >/dev/null 2>&1 || fail 2 "timeout wurde nicht gefunden."
 security="$(timeout 30 docker info --format '{{.SecurityOptions}}')" \
   || fail 2 "docker info gescheitert (Daemon nicht erreichbar?)."
 [[ " ${security//[\[\]]/ } " == *" name=rootless "* ]] \
@@ -140,7 +141,9 @@ work="$(mktemp -d)"
 cid=""
 incoming=""
 cleanup() {
-  if [ -n "${cid}" ]; then docker rm "${cid}" >/dev/null 2>&1 || true; fi
+  # Zeitgrenze wie jeder andere docker-Aufruf (E-5-212): Auch das Aufraeumen
+  # darf den Deploy nicht unbegrenzt aufhalten.
+  if [ -n "${cid}" ]; then timeout 60 docker rm "${cid}" >/dev/null 2>&1 || true; fi
   if [ -n "${incoming}" ]; then rm -rf -- "${incoming}"; fi
   rm -rf -- "${work}"
 }

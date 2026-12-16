@@ -133,6 +133,14 @@ jobs:
         # Datei oder Links brauchen, dürfen hier nicht übersprungen werden
         # (CI=true macht das rot).
 
+      - name: Zeitgrenze der Nachweis-Prüfung prüfen (gh-Ersatz)
+        run: bash scripts/test-attestation-rules.sh
+        # scripts/lib/attestation-rules.sh läuft echt in allen publish*.yml
+        # und auf dem Server, also erst nach dem Merge. Der Test spielt gh
+        # und timeout nach und prüft, dass jeder gh-Aufruf eine Zeitgrenze
+        # hat und ein Ablauf der Frist nie als bestandene Gegenprobe gilt
+        # (E-5-211, E-5-114). Ohne Netz und ohne Token.
+
       - name: Prüfung der Paket-Sichtbarkeit prüfen (curl-Ersatz)
         run: bash scripts/test-package-private.sh
         # scripts/verify-package-private.sh läuft in allen publish*.yml, in

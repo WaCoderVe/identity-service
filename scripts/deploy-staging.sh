@@ -35,6 +35,8 @@
 #      (E-5-177). Bei noop: nur Health pruefen und enden.
 #   4. Pruef-Gate der drei Images (ADR-015).
 #   5. Pull per Digest und Abgleich der RepoDigests.
+#   5a. Zeitbudget: Reserve fuer den Rest noch da? Sonst Exit 14, nichts
+#      veraendert (E-5-212).
 #   5b. Nur bei first: Erst-Zertifikat. Das Projekt muss leer sein (kein
 #      Container, auch kein gestoppter); lego holt "edge" im Standalone-Modus
 #      auf Port 80, weil nginx ohne Zertifikat nicht startet. lego run holt
@@ -50,7 +52,7 @@
 #   9. Ping an den Totmannschalter bei jedem Ausgang (trap EXIT): Exit 0 auf
 #      ok, sonst /fail mit dem Exit-Code. Ausnahme: Sperre belegt.
 #
-# Exit-Codes (0 bis 8, 12 und 13: am laufenden Stand hat sich nichts
+# Exit-Codes (0 bis 8, 12, 13 und 14: am laufenden Stand hat sich nichts
 # geaendert; bei 13 kann lego Konto oder Zertifikat in seine Volumes
 # geschrieben haben):
 #   0   ausgerollt, noop mit gesunder Health oder Sperre belegt
@@ -68,6 +70,8 @@
 #   12  noop, aber der laufende Stand ist ungesund (nichts neu gestartet)
 #   13  first: Erst-Zertifikat nicht erhalten oder Einmal-Container nicht
 #       entfernt (nichts gestartet)
+#   14  Zeitbudget vor dem Umschalten erschoepft (E-5-212): nichts
+#       veraendert, der naechste Lauf versucht es erneut
 #
 # Installation (E-5-117): root-eigen unter /usr/local/lib/identity-service/
 # zusammen mit fetch-release.sh, verify-release.sh,
@@ -103,6 +107,43 @@ readonly API_NAME="${REGISTRY_PREFIX}/identity-service"
 readonly NGINX_NAME="${REGISTRY_PREFIX}/identity-service-nginx"
 readonly LEGO_NAME="${REGISTRY_PREFIX}/identity-service-lego"
 
+# Zeitbudget (E-5-212, praezisiert E-5-189). systemd bricht den Lauf nach
+# TimeoutStartSec ab, egal wo; mitten im Umschalten oder im Rueckweg bliebe
+# ein halber Zustand ohne Meldung. Die Summe aller Einzelgrenzen liegt im
+# schlechtesten Fall ueber dieser Grenze (Sitzung 35: rund 49 min ohne,
+# rund 62 min mit den Grenzen fuer gh). Deshalb gilt nicht "die Summe muss
+# passen", sondern: Vor dem ersten Schritt, der etwas veraendert (lego bei
+# first, sonst compose up), muss die Reserve fuer den Rest noch da sein.
+# Sonst Exit 14, nichts geaendert; der naechste Timer-Lauf versucht es neu.
+# Neue Pruefschritte davor brauchen so keine neue Rechnung.
+#
+# DEPLOY_TIMEOUT_SECONDS = TimeoutStartSec in identity-service-deploy.service
+# (45 min; ein Test vergleicht beide).
+# SWITCH_RESERVE_SECONDS: laengster Rest ab der Pruefung, Grenzen aus
+# diesem Skript und lib/staging-runtime.sh:
+#   deploy: compose up 310 + Health 115 + Rueckweg compose up 310 +
+#           Health 115 + Ping 40 = 890 s
+#   first:  docker ps 3 x 30 + lego 310 + docker rm 60 + compose up 310 +
+#           Health 115 + Ping 40 = 925 s
+#   (compose up und lego: 300 s plus 10 s bis KILL)
+#   dazu Puffer fuer current, Zustand und Aufraeumen: 960 s.
+readonly DEPLOY_TIMEOUT_SECONDS=2700
+readonly SWITCH_RESERVE_SECONDS=960
+
+# Uhr fuer das Zeitbudget: Sekunden seit dem Start des Systems aus
+# /proc/uptime (CLOCK_BOOTTIME). Sie springt nicht, wenn NTP die Uhrzeit
+# stellt; "date +%s" koennte nach einem Neustart vor dem ersten Abgleich
+# zurueckspringen und die Pruefung faelschlich bestehen lassen.
+# DEPLOY_UPTIME_FILE ersetzt die Datei nur in den Tests.
+readonly UPTIME_FILE="${DEPLOY_UPTIME_FILE:-/proc/uptime}"
+uptime_seconds() {
+  local up rest
+  read -r up rest <"${UPTIME_FILE}" 2>/dev/null || return 1
+  up="${up%%.*}"
+  [[ "${up}" =~ ^[0-9]+$ ]] || return 1
+  printf '%s' "${up}"
+}
+
 # --- Ausgang: Aufraeumen und Ping ---------------------------------------------
 # Ping-URL und Ping aus lib/staging-runtime.sh (eine Quelle fuer alle Units).
 skip_ping="no"
@@ -123,6 +164,9 @@ trap on_exit EXIT
 
 # --- 0. Voraussetzungen --------------------------------------------------------
 echo "== Voraussetzungen"
+# Startzeit fuer das Zeitbudget (E-5-212), so frueh wie moeglich; geprueft
+# wird sie nach der Liste der Werkzeuge.
+deploy_started="$(uptime_seconds)" || deploy_started=""
 # Ping-URL zuerst: Ab hier meldet jeder Ausgang sein Ergebnis.
 staging_read_ping_url
 
@@ -140,6 +184,7 @@ done
 for c in docker curl flock timeout readlink sleep; do
   command -v "${c}" >/dev/null 2>&1 || fail 2 "${c} wurde nicht gefunden."
 done
+[[ "${deploy_started}" =~ ^[0-9]+$ ]] || fail 2 "Startzeit nicht lesbar (${UPTIME_FILE})."
 
 [ ! -L "${state_dir}" ] && [ -d "${state_dir}" ] || fail 2 "STATE_DIR fehlt oder ist ein Link: ${state_dir}"
 [ -n "${CREDENTIALS_DIRECTORY:-}" ] && [ -d "${CREDENTIALS_DIRECTORY}" ] \
@@ -317,6 +362,21 @@ for ref in "${new_api}" "${new_nginx}" "${new_lego}"; do
   echo "ok ${ref}"
 done
 
+# --- 5a. Zeitbudget vor dem Umschalten (E-5-212) --------------------------------
+# Letzter Punkt, an dem noch nichts veraendert ist: Bis hier wurden nur
+# geprueft und Images geholt.
+echo "== Zeitbudget"
+now="$(uptime_seconds)" || now=""
+[[ "${now}" =~ ^[0-9]+$ ]] || fail 2 "Uhrzeit nicht lesbar (${UPTIME_FILE})."
+elapsed=$((now - deploy_started))
+# Eine monotone Uhr laeuft nie rueckwaerts; tut sie es doch, ist die Messung
+# unbrauchbar (fail closed).
+[ "${elapsed}" -ge 0 ] || fail 2 "Uhr lief rueckwaerts (${elapsed} s); Zeitbudget nicht pruefbar."
+if [ $((elapsed + SWITCH_RESERVE_SECONDS)) -gt "${DEPLOY_TIMEOUT_SECONDS}" ]; then
+  fail 14 "Zeitbudget vor dem Umschalten erschoepft: ${elapsed} s verstrichen, Reserve ${SWITCH_RESERVE_SECONDS} s, Grenze ${DEPLOY_TIMEOUT_SECONDS} s. Nichts geaendert; der naechste Lauf versucht es erneut."
+fi
+echo "verstrichen ${elapsed} s, Reserve ${SWITCH_RESERVE_SECONDS} s, Grenze ${DEPLOY_TIMEOUT_SECONDS} s"
+
 # --- 5b. Erst-Zertifikat (nur first) ---------------------------------------------
 # Henne-Ei: nginx startet nicht ohne edge.crt, HTTP-01 ueber den Webroot
 # braucht aber nginx. Deshalb beantwortet lego die Pruefung beim ersten Mal
@@ -341,8 +401,8 @@ done
 # Zertifikat, nimmt lego den Weg der Erneuerung und schliefe sonst bis zu
 # 8 Minuten.
 #
-# Zeitbudget (E-5-189, TimeoutStartSec 45 min): 3 x 30 s docker ps, 310 s
-# lego, 60 s docker rm; zusammen mit dem Rest rund 38 Minuten.
+# Zeitbudget: Dieser Abschnitt liegt nach der Pruefung 5a und ist in
+# SWITCH_RESERVE_SECONDS eingerechnet (E-5-212).
 
 require_empty_project() {
   local ids n
@@ -401,7 +461,7 @@ fi
 compose_up() {
   local dir="$1"
   API_IMAGE="$2" NGINX_IMAGE="$3" LEGO_IMAGE="$4" \
-    timeout 300 docker compose -p "${STAGING_COMPOSE_PROJECT}" --project-directory "${dir}" \
+    timeout --kill-after=10 300 docker compose -p "${STAGING_COMPOSE_PROJECT}" --project-directory "${dir}" \
     -f "${dir}/compose.yaml" -f "${dir}/compose.staging.yaml" \
     up -d --no-build --pull never --remove-orphans
 }
