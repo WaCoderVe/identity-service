@@ -105,6 +105,15 @@ check "lego-accounts nur bei lego" \
   '[.services | to_entries[] | select(.key != "lego") | .value.volumes[]?
     | select(.type == "volume" and .source == "lego-accounts")] | length == 0'
 
+# 7a. Neustart nach einem Reboot (E-5-214, aendert E-4b-9 fuer nginx).
+# Die Erneuerung laedt nginx per "docker kill -s HUP" (E-5-205); Docker setzt
+# dabei fuer jedes Signal HasBeenManuallyStopped (moby daemon/kill.go,
+# killWithSignal). "unless-stopped" startet nginx nach einem Neustart dann
+# nicht mehr (Vorfall 10.12.2026: zwoelf Tage ohne nginx). "always" startet
+# trotzdem. Die API wird nie per Signal angesprochen und bleibt bei E-4b-9.
+check "nginx: restart always (E-5-214)" '.services.nginx.restart == "always"'
+check "api: restart unless-stopped (E-4b-9)" '.services.api.restart == "unless-stopped"'
+
 # 8. Gegenprobe: Ohne Pflichtvariable darf Compose nicht rendern. Sonst wuerde
 # der Server mit leerem Wert starten statt abzubrechen. Je Image der
 # eigenen Pipeline eine Probe (NGINX_IMAGE: ADR-016).
