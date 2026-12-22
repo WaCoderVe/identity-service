@@ -31,6 +31,12 @@ services:
     # (ADR-016, E-5-126).
     build: !reset null
     image: ${NGINX_IMAGE:?nginx-Image per Digest fehlt}
+    # "always" statt "unless-stopped" (E-5-214, aendert E-4b-9 nur hier): Die
+    # Erneuerung laedt nginx per "docker kill -s HUP" (E-5-205), und Docker
+    # markiert dabei jeden Container als von Hand gestoppt (moby
+    # daemon/kill.go, killWithSignal). Mit "unless-stopped" kam nginx nach dem
+    # automatischen Neustart des Servers nicht wieder (10.12.2026).
+    restart: always
     # Oeffentlich, nur IPv4 (E-5-73); Port 80 fuer HTTP-01 und die
     # Weiterleitung, Port 443 fuer den Dienst (E-5-74).
     ports: !override
