@@ -25,7 +25,7 @@ services:
     # Per Digest gepinnt, der Tag dient der Lesbarkeit und Dependabot.
     # Bewusst das Container-Image und keine GitHub Action: ein Action-SHA pinnt
     # nur den Wrapper, nicht das Werkzeug dahinter (ADR-009).
-    image: ghcr.io/anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c
+    image: ghcr.io/anchore/grype:v0.124.0@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77
     # Das Image legt keinen Nutzer fest, der Prozess laeuft als root im
     # Container. Deshalb dieselbe Haertung wie im Stack - und vor allem KEIN
     # Zugriff auf Docker: der Scanner bekommt das Image nur als Datei.
