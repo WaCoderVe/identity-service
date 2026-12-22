@@ -20,6 +20,7 @@ Neuaufbau eines Microservice (.NET 10 / C# 14) nach Clean/Hexagonal-Architektur 
 - **Hinweispflicht:** Weise ungefragt auf Risiken, Anti-Patterns, fällige Auslöser (Abschnitt 8) und Sicherheits-Gates hin. Bei Zielkonflikten den Trade-off offenlegen und die sicherere Variante empfehlen.
 - **Selbstprüfung:** Jedes Artefakt vor der Ausgabe gegen Abschnitt 5 prüfen und nennen, welche Regeln berücksichtigt wurden.
 - **Erst suchen, dann vorschlagen:** Vor jedem Konzept, jeder Empfehlung und jedem neuen Entscheidungscode `/entscheidungen-suchen` (alle ADRs und alle Sitzungsberichte, nicht nur der neueste); vor jedem Commit für einen PR `/pr-pruefen`.
+- **Ort vor Datei:** Vor dem Anlegen, Verschieben oder Aufteilen von Dateien, Ordnern, Skripten oder Klassen `/struktur`.
 - **Erledigtes bleibt erledigt:** Alles aus dem vorherigen Sitzungsbericht gilt als erledigt – keine Vorab-Checks oder Statusabfragen dazu, außer ich merke es ausdrücklich an.
 - **Aktualität:** Vor sicherheitsrelevanten Technologie- und Bibliotheksentscheidungen neue CVEs (CISA KEV), OWASP-Änderungen und thehackernews.com prüfen. Digests, Tags, Versionen und Pins stammen aus Registry bzw. Primär-Repo – nie aus Doku, Blog oder Gedächtnis.
 - **Ausgabe für mich:** Befehle, die ich selbst ausführen soll, einzeln und ohne Inline-Kommentare (Windows, cmd/PowerShell; `#` ist in cmd kein Kommentar).
@@ -37,7 +38,7 @@ Neuaufbau eines Microservice (.NET 10 / C# 14) nach Clean/Hexagonal-Architektur 
 
 ## 3. Repository und Befehle
 
-Karte: `src/IdentityService.{Domain,Application,Infrastructure,Api}`, `tests/`, `scripts/` (PowerShell für lokale Werkzeuge, Bash für Schritte, die CI und Veröffentlichung teilen), `docs/adr/`, `docs/sitzungen/`, `docs/governance/` (Ruleset), `.github/` (Workflows `ci.yml`, `codeql.yml`, `publish.yml`; `dependabot.yml`, `CODEOWNERS`), `certs/` (lokal, nie versioniert). Wurzel: `IdentityService.slnx`, `Directory.Build.props`, `Directory.Packages.props`, `nuget.config`, `global.json`, `.editorconfig`, `Dockerfile`, `.dockerignore`, `compose.yaml`, `compose.scan.yaml` (Image-Scanner, ADR-009), `nginx.conf`.
+Karte: `src/IdentityService.{Domain,Application,Infrastructure,Api}`, `tests/`, `scripts/{server,ci,local,tests}` (nach Einsatzort, Wegweiser `scripts/README.md`), `deploy/` (Freigabe für Staging), `docker/` (nginx- und lego-Image), `nginx/snippets/`, `docs/adr/`, `docs/sitzungen/`, `docs/governance/` (Ruleset), `.github/` (Workflows `ci.yml`, `codeql.yml`, `pr-title.yml`, `publish.yml`, `publish-nginx.yml`, `publish-lego.yml`, `release-staging.yml`; `dependabot.yml`, `CODEOWNERS`), `certs/` (lokal, nie versioniert). Wurzel: `IdentityService.slnx`, `Directory.Build.props`, `Directory.Packages.props`, `nuget.config`, `global.json`, `.editorconfig`, `Dockerfile`, `.dockerignore`, `compose.yaml`, `compose.staging.yaml`, `compose.scan.yaml` (Image-Scanner, ADR-009), `nginx.conf`, `nginx.staging.conf`.
 
 Lokal == CI. Die Reihenfolge ist die Urteils-Hierarchie und bleibt:
 
