@@ -15,7 +15,7 @@
 #     nginx.Dockerfile (= docker/nginx/Dockerfile, E-5-177)       0644
 #   /usr/local/lib/identity-service/lib/             root:root 0755
 #     release-rules.sh release-state.sh registry-only.sh
-#     attestation-rules.sh staging-runtime.sh                     0644
+#     attestation-rules.sh staging-runtime.sh deploy-events.sh    0644
 #   /etc/credstore/identity-service-deploy.ghcr-token  root 0600 (E-5-168)
 #   /etc/credstore/identity-service-deploy.ping-url    root 0600 (ADR-013)
 #   /etc/identity-service/deploy.env                   root 0644

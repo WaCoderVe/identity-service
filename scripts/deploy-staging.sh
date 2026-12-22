@@ -46,11 +46,14 @@
 #   6. PUNKT OHNE WIEDERKEHR: docker compose up mit dem neuen Release.
 #   7. Health ueber nginx. Rot: Rueckweg mit altem current und alten
 #      Digests (E-5-175); Zustand und current bleiben alt.
-#   8. Gruen: erst current, dann Zustand atomar umstellen (mv -T). Diese
+#   8. Gruen: Ereignis deployed (E-5-215), dann erst current, dann Zustand
+#      atomar umstellen (mv -T). Diese
 #      Reihenfolge, weil ein Absturz dazwischen dann nur zu einem erneuten
 #      Deploy desselben Commits fuehrt, nie zu einem falschen noop.
-#   9. Ping an den Totmannschalter bei jedem Ausgang (trap EXIT): Exit 0 auf
-#      ok, sonst /fail mit dem Exit-Code. Ausnahme: Sperre belegt.
+#   9. Uebrige Ereignisse in STATE_DIR/events.jsonl (E-5-215); ein Fehler
+#      dabei aendert den Exit-Code nie. Danach Ping an den Totmannschalter
+#      bei jedem Ausgang (trap EXIT): Exit 0 auf ok, sonst /fail mit dem
+#      Exit-Code. Ausnahme: Sperre belegt.
 #
 # Exit-Codes (0 bis 8, 12, 13 und 14: am laufenden Stand hat sich nichts
 # geaendert; bei 13 kann lego Konto oder Zertifikat in seine Volumes
@@ -72,6 +75,9 @@
 #       entfernt (nichts gestartet)
 #   14  Zeitbudget vor dem Umschalten erschoepft (E-5-212): nichts
 #       veraendert, der naechste Lauf versucht es erneut
+#   129, 130, 143  Abbruch durch HUP, INT oder TERM (Neustart des Servers,
+#       systemctl stop, TimeoutStartSec). Je nach Zeitpunkt kann der Stand
+#       halb umgeschaltet sein; der naechste Lauf rollt ihn erneut aus
 #
 # Installation (E-5-117): root-eigen unter /usr/local/lib/identity-service/
 # zusammen mit fetch-release.sh, verify-release.sh,
@@ -89,7 +95,8 @@ fail() {
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 for f in fetch-release.sh verify-attestations-server.sh verify-package-private.sh \
-  lib/release-rules.sh lib/release-state.sh lib/registry-only.sh lib/staging-runtime.sh; do
+  lib/release-rules.sh lib/release-state.sh lib/registry-only.sh lib/staging-runtime.sh \
+  lib/deploy-events.sh; do
   [ -r "${script_dir}/${f}" ] || fail 2 "Datei nicht gefunden: ${script_dir}/${f}"
 done
 # shellcheck source=lib/release-rules.sh
@@ -102,6 +109,9 @@ done
 # aus der Freigabe und Ping (gemeinsam mit restart-api.sh).
 # shellcheck source=lib/staging-runtime.sh
 . "${script_dir}/lib/staging-runtime.sh"
+# Ereignisprotokoll fuer DORA (E-5-215).
+# shellcheck source=lib/deploy-events.sh
+. "${script_dir}/lib/deploy-events.sh"
 
 readonly API_NAME="${REGISTRY_PREFIX}/identity-service"
 readonly NGINX_NAME="${REGISTRY_PREFIX}/identity-service-nginx"
@@ -149,18 +159,38 @@ uptime_seconds() {
 skip_ping="no"
 work=""
 docker_config=""
+# Fuer das Ereignisprotokoll; decision bleibt leer, bis die Freigabe geprueft
+# ist (vorher gibt es kein Ereignis).
+state_dir=""
+decision=""
+new_run=""
+new_commit=""
+current_commit=""
+# record_event EXITCODE: nur eine Messung. Scheitert sie, bleibt der
+# Exit-Code des Laufs, wie er ist.
+record_event() {
+  deploy_events_record "${state_dir}" "$1" "${decision}" "${new_run}" "${new_commit}" "${current_commit}" \
+    || echo "WARNUNG: Ereignis nicht protokolliert (Grund oben)." >&2
+}
 on_exit() {
   local rc=$?
   set +e
   if [ -n "${docker_config}" ]; then rm -rf -- "${docker_config}"; fi
   if [ -n "${work}" ]; then rm -rf -- "${work}"; fi
   if [ "${skip_ping}" = "yes" ]; then exit "${rc}"; fi
+  record_event "${rc}"
   local body="deploy-staging exit ${rc}"
   if [ "${rc}" -ne 0 ] && [ -n "${fail_reason}" ]; then body="${body}: ${fail_reason}"; fi
   staging_ping "${rc}" "${body}"
   exit "${rc}"
 }
 trap on_exit EXIT
+# Ohne eigene Traps saehe on_exit bei einem Signal den Status des letzten
+# fertigen Befehls, oft 0: Ein Abbruch meldete Erfolg an Protokoll und
+# Totmannschalter (fail open).
+trap 'fail 129 "Abbruch durch Signal HUP."' HUP
+trap 'fail 130 "Abbruch durch Signal INT."' INT
+trap 'fail 143 "Abbruch durch Signal TERM."' TERM
 
 # --- 0. Voraussetzungen --------------------------------------------------------
 echo "== Voraussetzungen"
@@ -486,6 +516,12 @@ health || rollback "Health fuer ${new_commit} rot"
 
 # --- 8. current und Zustand ------------------------------------------------------
 echo "== current und Zustand"
+# Das Ereignis zuerst: Ab hier laeuft der neue Stand gesund. Bricht der Lauf
+# danach ab, wiederholt ihn der naechste, und die Regel "nur Wechsel"
+# verhindert eine zweite Zeile. Nach dem Zustand geschrieben, ginge das
+# Ereignis bei einem Absturz dazwischen fuer immer verloren (naechster Lauf:
+# noop). on_exit versucht es noch einmal, falls das Schreiben hier scheitert.
+record_event 0
 tmp_link="${state_dir}/.current.$$.${RANDOM}"
 ln -s "releases/${new_commit}" "${tmp_link}" \
   || fail 11 "Neuer Stand gesund, temporaerer Link nicht anlegbar."

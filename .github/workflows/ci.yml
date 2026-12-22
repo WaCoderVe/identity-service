@@ -133,6 +133,12 @@ jobs:
         # Datei oder Links brauchen, dürfen hier nicht übersprungen werden
         # (CI=true macht das rot).
 
+      - name: Ereignisprotokoll des Deploys prüfen
+        run: bash scripts/test-deploy-events.sh
+        # scripts/lib/deploy-events.sh läuft echt nur auf dem Server
+        # (E-5-215). Der Test prüft Format, Auswahl der Ereignisse, die Regel
+        # "nur Wechsel" und beschädigte Protokolle, ohne Docker und Netz.
+
       - name: Zeitgrenze der Nachweis-Prüfung prüfen (gh-Ersatz)
         run: bash scripts/test-attestation-rules.sh
         # scripts/lib/attestation-rules.sh läuft echt in allen publish*.yml
