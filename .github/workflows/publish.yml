@@ -75,7 +75,7 @@ jobs:
 
       # --- 2. Prüfen: bis hierher schreibt der Lauf nichts nach außen --------
       - name: Wegwerf-Zertifikate erzeugen
-        run: bash scripts/new-throwaway-certificates.sh
+        run: bash scripts/ci/new-throwaway-certificates.sh
 
       - name: Stack starten (Production-Modus, ohne Neubau)
         env:
@@ -100,14 +100,14 @@ jobs:
 
       - name: Smoke-Test (Health, Security-Header, Netzgrenze)
         shell: pwsh
-        run: ./scripts/Test-Stack.ps1 -CaFile certs/ca/internal-ca.crt
+        run: ./scripts/ci/Test-Stack.ps1 -CaFile certs/ca/internal-ca.crt
 
       - name: Container-Logs (nur bei Fehlschlag)
         if: failure()
         run: docker compose logs --no-color --tail 100
 
       - name: Image scannen (Bericht, Blindheits-Schutz, Gate)
-        run: bash scripts/invoke-image-scan.sh "${LOCAL_IMAGE}"
+        run: bash scripts/ci/invoke-image-scan.sh "${LOCAL_IMAGE}"
         # Dasselbe Skript und derselbe Schwellenwert wie im Check "Image-Scan".
         # Nebenprodukt: die Stückliste scan/out/sbom.cdx.json (CycloneDX).
 
@@ -124,12 +124,12 @@ jobs:
         id: push
         run: |
           set -euo pipefail
-          digest="$(bash scripts/push-image.sh "${LOCAL_IMAGE}" "${IMAGE_NAME}" "${GITHUB_SHA}")"
+          digest="$(bash scripts/ci/push-image.sh "${LOCAL_IMAGE}" "${IMAGE_NAME}" "${GITHUB_SHA}")"
           echo "Veröffentlicht: ${IMAGE_NAME}@${digest}"
           echo "digest=${digest}" >> "${GITHUB_OUTPUT}"
         # Der Digest ist der Fingerabdruck des Images in der Registry. Alle
         # folgenden Schritte bezeichnen das Image nur noch über ihn. Taggen,
-        # Hochladen und Digest-Prüfung stehen in scripts/push-image.sh
+        # Hochladen und Digest-Prüfung stehen in scripts/ci/push-image.sh
         # (E-5-158), gemeinsam mit publish-nginx.yml und publish-lego.yml.
 
       # --- 4. Nachweise ------------------------------------------------------
@@ -158,9 +158,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DIGEST: ${{ steps.push.outputs.digest }}
-        run: bash scripts/verify-attestations.sh "${IMAGE_NAME}" "${DIGEST}" publish.yml publish-lego.yml
+        run: bash scripts/ci/verify-attestations.sh "${IMAGE_NAME}" "${DIGEST}" publish.yml publish-lego.yml
         # Der Nachweis ist nur so viel wert wie seine Prüfung. Regeln und
-        # Gegenproben stehen in scripts/lib/attestation-rules.sh (E-5-116),
+        # Gegenproben stehen in scripts/server/lib/attestation-rules.sh (E-5-116),
         # gemeinsam mit publish-lego.yml (E-5-78). Gegenprobe "falscher
         # Workflow" mit publish-lego.yml: Ein Nachweis für die API darf nur
         # von diesem Workflow stammen.
@@ -168,7 +168,7 @@ jobs:
       - name: Server-Prüfung nachstellen (nur Registry, ohne Token)
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
-        run: bash scripts/verify-attestations-server.sh "${IMAGE_NAME}@${DIGEST}" docker/nginx/Dockerfile
+        run: bash scripts/server/verify-attestations-server.sh "${IMAGE_NAME}@${DIGEST}" docker/nginx/Dockerfile
         # E-5-141: Der Server-Einstieg läuft sonst nur auf dem Server und
         # bräche dort still, wenn sich Bibliothek oder gh ändern. Bewusst
         # ohne GH_TOKEN: Der Einstieg setzt selbst einen Platzhalter
@@ -176,7 +176,7 @@ jobs:
 
       # --- 6. Sichtbarkeit ---------------------------------------------------
       - name: Paket anonym nicht lesbar (mit Gegenprobe)
-        run: bash scripts/verify-package-private.sh "${IMAGE_NAME}"
+        run: bash scripts/server/verify-package-private.sh "${IMAGE_NAME}"
         # E-5-115 und E-5-131: Das API-Paket war in Sitzung 27 öffentlich, ohne
         # dass jemand umgestellt hat. Regeln, Gegenprobe und Exit-Codes stehen
         # im Skriptkopf.

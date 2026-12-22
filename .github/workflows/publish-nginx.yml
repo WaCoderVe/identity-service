@@ -6,13 +6,13 @@
 # mit Profil nginx), legt es in der GitHub Container Registry ab und versieht
 # es mit Herkunftsnachweis und Stückliste. Ein Prüf-Gate verifiziert beides;
 # zum Schluss wird geprüft, dass das Paket anonym nicht lesbar ist
-# (scripts/verify-package-private.sh). Ein Deploy
+# (scripts/server/verify-package-private.sh). Ein Deploy
 # findet hier NICHT statt.
 #
 # Warum ein eigener Workflow (E-5-78): Der Herkunftsnachweis nennt den
 # Workflow, der signiert hat. Mit einem Workflow je Image prüft der Server
 # Name UND Erbauer; die Gegenprobe "falscher Workflow" beweist das bei jedem
-# Lauf. Die Prüfregeln stehen nur einmal, in scripts/lib/attestation-rules.sh.
+# Lauf. Die Prüfregeln stehen nur einmal, in scripts/server/lib/attestation-rules.sh.
 #
 # Warum OHNE Pfadfilter (E-5-130): Ein Veröffentlichungs-Workflow, der selten
 # läuft, bricht still, wenn sich etwas ändert, das er liest (Vorfall nach
@@ -113,7 +113,7 @@ jobs:
         # nach stderr, deshalb 2>&1.
 
       - name: Wegwerf-Zertifikate erzeugen
-        run: bash scripts/new-throwaway-certificates.sh
+        run: bash scripts/ci/new-throwaway-certificates.sh
         # Keine Secrets: Zertifikate nur für diesen Lauf (Skriptkopf).
 
       - name: nginx-Konfiguration validieren (nginx -t)
@@ -141,7 +141,7 @@ jobs:
 
       - name: Smoke-Test (Health, Security-Header, Netzgrenze)
         shell: pwsh
-        run: ./scripts/Test-Stack.ps1 -CaFile certs/ca/internal-ca.crt
+        run: ./scripts/ci/Test-Stack.ps1 -CaFile certs/ca/internal-ca.crt
         # nginx ist der Einstieg: nginx -t beweist nur, dass die Konfiguration
         # lesbar ist. TLS, Weiterleitung und Header zeigt nur eine echte
         # Anfrage durch die ganze Kette.
@@ -151,7 +151,7 @@ jobs:
         run: docker compose logs --no-color --tail 100
 
       - name: Image scannen (Bericht, Blindheits-Schutz, Gate)
-        run: bash scripts/invoke-image-scan.sh "${LOCAL_IMAGE}" nginx
+        run: bash scripts/ci/invoke-image-scan.sh "${LOCAL_IMAGE}" nginx
         # Dasselbe Skript, Profil und derselbe Schwellenwert wie im Job
         # "Image-Scan Drittanbieter" in ci.yml. Nebenprodukt: die Stückliste
         # scan/out/sbom.cdx.json (CycloneDX).
@@ -167,10 +167,10 @@ jobs:
         id: push
         run: |
           set -euo pipefail
-          digest="$(bash scripts/push-image.sh "${LOCAL_IMAGE}" "${IMAGE_NAME}" "${GITHUB_SHA}")"
+          digest="$(bash scripts/ci/push-image.sh "${LOCAL_IMAGE}" "${IMAGE_NAME}" "${GITHUB_SHA}")"
           echo "Veröffentlicht: ${IMAGE_NAME}@${digest}"
           echo "digest=${digest}" >> "${GITHUB_OUTPUT}"
-        # Begründung siehe publish.yml (scripts/push-image.sh, E-5-158).
+        # Begründung siehe publish.yml (scripts/ci/push-image.sh, E-5-158).
 
       # --- 4. Nachweise ------------------------------------------------------
       - name: Herkunftsnachweis ausstellen
@@ -195,18 +195,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DIGEST: ${{ steps.push.outputs.digest }}
-        run: bash scripts/verify-attestations.sh "${IMAGE_NAME}" "${DIGEST}" publish-nginx.yml publish.yml
+        run: bash scripts/ci/verify-attestations.sh "${IMAGE_NAME}" "${DIGEST}" publish-nginx.yml publish.yml
         # Gegenprobe "falscher Workflow" mit publish.yml: Ein Nachweis für
         # nginx darf nur von diesem Workflow stammen (E-5-78).
 
       - name: Server-Prüfung nachstellen (nur Registry, ohne Token)
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
-        run: bash scripts/verify-attestations-server.sh "${IMAGE_NAME}@${DIGEST}" docker/nginx/Dockerfile
+        run: bash scripts/server/verify-attestations-server.sh "${IMAGE_NAME}@${DIGEST}" docker/nginx/Dockerfile
         # E-5-141, Begründung in publish.yml.
 
       # --- 6. Sichtbarkeit ---------------------------------------------------
       - name: Paket anonym nicht lesbar (mit Gegenprobe)
-        run: bash scripts/verify-package-private.sh "${IMAGE_NAME}"
+        run: bash scripts/server/verify-package-private.sh "${IMAGE_NAME}"
         # E-5-115 und E-5-131. Regeln, Gegenprobe und Exit-Codes stehen im
         # Skriptkopf; dasselbe Skript in allen publish*.yml.

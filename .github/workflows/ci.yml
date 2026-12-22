@@ -103,30 +103,38 @@ jobs:
         with:
           persist-credentials: false  # Begründung siehe Job "Build & Test"
 
+      - name: Ordnung der Skripte prüfen
+        run: bash scripts/tests/test-script-layout.sh
+        # Jedes Skript liegt im Ordner seines Einsatzorts, hat einen Kopf und
+        # steht in scripts/README.md; jeder Test wird hier aufgerufen
+        # (ADR-018, E-5-218). Sucht außerdem tote scripts/-Pfade in allen
+        # Workflows: publish*.yml und release-staging.yml laufen erst nach
+        # dem Merge, ein vergessener Pfad fiele sonst zu spät auf.
+
       - name: Staging-Freigabe prüfen (Format)
-        run: bash scripts/verify-release-file.sh deploy/staging.json
+        run: bash scripts/ci/verify-release-file.sh deploy/staging.json
         # deploy/staging.json IST die Freigabe für Staging (ADR-017). Ein
         # Formatfehler macht den Pull Request rot, nicht erst den
         # Release-Workflow nach dem Merge. Regeln und Exit-Codes stehen im
-        # Skriptkopf und in scripts/lib/release-rules.sh. Früh im Job, weil
+        # Skriptkopf und in scripts/server/lib/release-rules.sh. Früh im Job, weil
         # billig: kein Build nötig, schnelle Rückmeldung.
 
       - name: Staging-Freigabe prüfen (Rot-Fälle)
-        run: bash scripts/test-release-file.sh
+        run: bash scripts/tests/test-release-file.sh
         # Beweist bei jedem Lauf, dass die Prüfung kaputte Freigaben am
         # erwarteten Grund ablehnt (E-5-114) und ohne jq nicht grün wird.
         # Ersetzt einen Wegwerf-PR für die Formatprüfung.
 
       - name: Hochlade-Skript prüfen (docker-Ersatz)
-        run: bash scripts/test-push-image.sh
-        # scripts/push-image.sh läuft echt nur in publish*.yml, also erst nach
+        run: bash scripts/tests/test-push-image.sh
+        # scripts/ci/push-image.sh läuft echt nur in publish*.yml, also erst nach
         # dem Merge und ohne Pflicht-Check. Der Test spielt docker nach und
         # prüft jeden Fehlerpfad mit erwartetem Grund (E-5-114), ohne
         # Registry und ohne Token.
 
       - name: Downgrade-Regel und Server-Einstieg prüfen (Ersatz)
-        run: bash scripts/test-release-state.sh
-        # scripts/fetch-release.sh läuft echt nur auf dem Server (ADR-017,
+        run: bash scripts/tests/test-release-state.sh
+        # scripts/server/fetch-release.sh läuft echt nur auf dem Server (ADR-017,
         # PR 4c). Der Test prüft die Tabelle der Downgrade-Regel, das Format
         # der Zustandsdatei und jeden Fehlerpfad des Einstiegs mit Ersatz für
         # docker und verify-release.sh (E-5-114). Fälle, die eine root-eigene
@@ -134,38 +142,38 @@ jobs:
         # (CI=true macht das rot).
 
       - name: Ereignisprotokoll des Deploys prüfen
-        run: bash scripts/test-deploy-events.sh
-        # scripts/lib/deploy-events.sh läuft echt nur auf dem Server
+        run: bash scripts/tests/test-deploy-events.sh
+        # scripts/server/lib/deploy-events.sh läuft echt nur auf dem Server
         # (E-5-215). Der Test prüft Format, Auswahl der Ereignisse, die Regel
         # "nur Wechsel" und beschädigte Protokolle, ohne Docker und Netz.
 
       - name: DORA-Auswertung prüfen
         shell: pwsh
-        run: ./scripts/Test-DoraMetrics.ps1
-        # scripts/Measure-DoraMetrics.ps1 läuft echt nur auf dem Rechner der
+        run: ./scripts/tests/Test-DoraMetrics.ps1
+        # scripts/local/Measure-DoraMetrics.ps1 läuft echt nur auf dem Rechner der
         # Ownerin (E-5-216). Der Test rechnet an einem kleinen git-Repository
         # mit bekannten Zeiten nach und prüft, dass ein kaputtes Protokoll
         # abbricht, statt gute Zahlen zu liefern.
 
       - name: Zeitgrenze der Nachweis-Prüfung prüfen (gh-Ersatz)
-        run: bash scripts/test-attestation-rules.sh
-        # scripts/lib/attestation-rules.sh läuft echt in allen publish*.yml
+        run: bash scripts/tests/test-attestation-rules.sh
+        # scripts/server/lib/attestation-rules.sh läuft echt in allen publish*.yml
         # und auf dem Server, also erst nach dem Merge. Der Test spielt gh
         # und timeout nach und prüft, dass jeder gh-Aufruf eine Zeitgrenze
         # hat und ein Ablauf der Frist nie als bestandene Gegenprobe gilt
         # (E-5-211, E-5-114). Ohne Netz und ohne Token.
 
       - name: Prüfung der Paket-Sichtbarkeit prüfen (curl-Ersatz)
-        run: bash scripts/test-package-private.sh
-        # scripts/verify-package-private.sh läuft in allen publish*.yml, in
+        run: bash scripts/tests/test-package-private.sh
+        # scripts/server/verify-package-private.sh läuft in allen publish*.yml, in
         # release-staging.yml und auf dem Server (E-5-115, E-5-171). Der Test
         # spielt den Token-Endpunkt der Registry nach (privat, öffentlich,
         # nicht vorhanden, nicht erreichbar) und prüft beide Wege für das
         # Vergleichspaket, ohne Netz und ohne Token (E-5-114).
 
       - name: Deploy-Skript prüfen (Ersatz)
-        run: bash scripts/test-deploy-staging.sh
-        # scripts/deploy-staging.sh läuft echt nur auf dem Server (ADR-017,
+        run: bash scripts/tests/test-deploy-staging.sh
+        # scripts/server/deploy-staging.sh läuft echt nur auf dem Server (ADR-017,
         # PR 4d-3a). Der Test prüft Reihenfolge, Weitergabe der Exit-Codes,
         # Punkt ohne Wiederkehr, Rückweg, current und Zustand mit Ersatz für
         # docker, curl, flock und die Prüfskripte (E-5-114). Nach jedem Fall:
@@ -173,22 +181,22 @@ jobs:
         # dürfen hier nicht übersprungen werden (CI=true macht das rot).
 
       - name: API-Neustart prüfen (Ersatz)
-        run: bash scripts/test-restart-api.sh
-        # scripts/restart-api.sh läuft echt erst bei der ersten Erneuerung
+        run: bash scripts/tests/test-restart-api.sh
+        # scripts/server/restart-api.sh läuft echt erst bei der ersten Erneuerung
         # des API-Zertifikats (ADR-017, PR 4d-3c). Der Test prüft Sperre,
         # Auswahl genau eines API-Containers, Neustart und Health mit Ersatz
         # für docker, curl und flock (E-5-114).
 
       - name: Zertifikats-Hülle prüfen (Ersatz)
-        run: bash scripts/test-renew-api-certificate.sh
-        # scripts/renew-api-certificate.sh läuft täglich auf dem Server
+        run: bash scripts/tests/test-renew-api-certificate.sh
+        # scripts/server/renew-api-certificate.sh läuft täglich auf dem Server
         # (E-5-97). Der Test prüft Neustart nach Erneuerung, Merker für einen
         # gescheiterten Neustart und das Nachholen am nächsten Tag sowie die
         # Pings an den Totmannschalter (E-5-101, E-5-114).
 
       - name: Erneuerung nginx-Zertifikat prüfen (Ersatz)
-        run: bash scripts/test-renew-edge-certificate.sh
-        # scripts/renew-edge-certificate.sh läuft täglich auf dem Server
+        run: bash scripts/tests/test-renew-edge-certificate.sh
+        # scripts/server/renew-edge-certificate.sh läuft täglich auf dem Server
         # (E-5-76). Der Test prüft Sperre, Digests aus current ohne Token und
         # Pull, lego über den Webroot, Aufräumen der Einmal-Container,
         # Neuladen von nginx per HUP, Health und Pings (E-5-114). Fälle mit
@@ -226,7 +234,7 @@ jobs:
         # apt auf root und muss am Ende wieder auf 101 stehen.
 
       - name: Wegwerf-Zertifikate erzeugen (nginx -t und Smoke-Test)
-        run: bash scripts/new-throwaway-certificates.sh
+        run: bash scripts/ci/new-throwaway-certificates.sh
         # nginx und Kestrel öffnen die konfigurierten Zertifikatsdateien; im
         # Repository liegen bewusst keine (certs/ ist nie versioniert). Das
         # Skript erzeugt sie für diesen Lauf – keine Secrets. Einzelheiten und
@@ -255,7 +263,7 @@ jobs:
           STAGING_SERVER_NAME_FILE: ./ci-staging/server_name.conf
           STAGING_CA_DIR: ./certs/ca
           STAGING_API_CERT_DIR: ./certs/api
-        run: bash scripts/test-staging-config.sh
+        run: bash scripts/tests/test-staging-config.sh
         # Geprüft wird die von Compose zusammengeführte Konfiguration, nicht
         # der Text der Dateien (E-5-91). Dasselbe Skript läuft später auf dem
         # Server vor dem Start. Regeln und Exit-Codes stehen im Skriptkopf.
@@ -315,7 +323,7 @@ jobs:
 
       - name: Smoke-Test (Health, Security-Header, Netzgrenze)
         shell: pwsh
-        run: ./scripts/Test-Stack.ps1 -CaFile certs/ca/internal-ca.crt
+        run: ./scripts/ci/Test-Stack.ps1 -CaFile certs/ca/internal-ca.crt
         # Dasselbe Skript wie lokal: lokales Urteil == CI-Urteil. Grün ist nicht
         # gleich funktionierend – geprüft wird mit echten Anfragen durch die
         # ganze Kette, die Zertifikatskette gegen die Wegwerf-CA des Laufs.
@@ -352,7 +360,7 @@ jobs:
         run: docker build --pull --tag identity-service-api:ci .
 
       - name: Image scannen (Bericht, Blindheits-Schutz, Gate)
-        run: bash scripts/invoke-image-scan.sh identity-service-api:ci
+        run: bash scripts/ci/invoke-image-scan.sh identity-service-api:ci
         # Ein Skript statt Inline-Schritten, weil der Veröffentlichungs-
         # Workflow (ADR-010) dasselbe Image nach denselben Regeln scannt: Der
         # Schwellenwert des Gates steht nur im Skript. Es exportiert das Image
@@ -428,7 +436,7 @@ jobs:
           COUNTER: ${{ matrix.counter }}
         run: |
           code=0
-          bash scripts/invoke-image-scan.sh "${IMAGE}" "${COUNTER}" || code=$?
+          bash scripts/ci/invoke-image-scan.sh "${IMAGE}" "${COUNTER}" || code=$?
           if [ "${code}" -ne 3 ]; then
             echo "::error::Gegenprobe: Profil '${COUNTER}' gegen ${IMAGE} ergab Exit ${code}, erwartet 3 (Blindheits-Schutz)."
             exit 1
@@ -442,7 +450,7 @@ jobs:
       - name: Image scannen (Bericht, Blindheits-Schutz, Gate)
         env:
           PROFILE: ${{ matrix.profile }}
-        run: bash scripts/invoke-image-scan.sh "${IMAGE}" "${PROFILE}"
+        run: bash scripts/ci/invoke-image-scan.sh "${IMAGE}" "${PROFILE}"
         # Dasselbe Skript und derselbe Schwellenwert wie für die API; das
         # Profil legt fest, was der Scanner erkennen muss. Blinde Flecken und
         # die zweite Quelle stehen im Profil im Skript.

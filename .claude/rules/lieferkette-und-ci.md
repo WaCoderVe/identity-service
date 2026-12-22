@@ -6,7 +6,7 @@ paths:
   - "nuget.config"
   - "global.json"
   - "**/packages.lock.json"
-  - "scripts/*.sh"
+  - "scripts/**/*.sh"
 ---
 
 # Lieferkette und CI – Regeln für diese Pfade
@@ -23,8 +23,8 @@ Gilt zusätzlich zu `CLAUDE.md`. Die Begründungen stehen in ADR-003, ADR-009, A
 - **Schrittfolge** in `ci.yml` ist die Urteils-Hierarchie und bleibt: Restore (`--locked-mode`, eigener benannter Schritt) → Build mit `--no-restore` → Format mit `--verify-no-changes --no-restore` → Test mit `--no-build`. Folgestufen lösen nie still neu auf und bauen nie neu.
 - Sicherheitswerkzeuge in der Pipeline sind fail-closed: Kann ein Werkzeug nicht arbeiten (keine Datenbank, kein Netz), wird die Pipeline rot, nie grün.
 - Lädt ein Werkzeug zur Laufzeit Binaries nach, pinnt der Action-SHA nur den Wrapper, nicht das Werkzeug. Bevorzugt: per Digest gepinntes Container-Image. Jedes neue Pipeline-Werkzeug ist eine Abhängigkeit (Vetting, Pin, ADR).
-- **Veröffentlichungs-Workflows `publish*.yml`** (ADR-010, E-5-78): je Image genau ein Workflow (`publish.yml` API, `publish-lego.yml` lego); nur sie haben Schreibrechte (`packages: write`, `id-token: write`, `attestations: write`). Auslöser nur Push nach `main` (optional mit `paths`-Filter), nie Pull Request, kein vom Einreicher kontrollierter Text. Reihenfolge bleibt: bauen → Prüfung vor dem Push (Smoke-Test bzw. gehärteter Start) → Image-Scan → veröffentlichen → Nachweise → Prüf-Gate über `scripts/verify-attestations.sh`. Kein Pflicht-Check; ein Fehlschlag zeigt sich erst nach dem Merge.
-- **Geteilte Schritte** stehen als Bash-Skript unter `scripts/` (`new-throwaway-certificates.sh`, `invoke-image-scan.sh`, `verify-attestations.sh`), Aufruf über `bash scripts/...`. Der Schwellenwert des Image-Scans steht nur in `invoke-image-scan.sh`, nie zusätzlich in einem Workflow.
+- **Veröffentlichungs-Workflows `publish*.yml`** (ADR-010, E-5-78): je Image genau ein Workflow (`publish.yml` API, `publish-lego.yml` lego); nur sie haben Schreibrechte (`packages: write`, `id-token: write`, `attestations: write`). Auslöser nur Push nach `main` (optional mit `paths`-Filter), nie Pull Request, kein vom Einreicher kontrollierter Text. Reihenfolge bleibt: bauen → Prüfung vor dem Push (Smoke-Test bzw. gehärteter Start) → Image-Scan → veröffentlichen → Nachweise → Prüf-Gate über `scripts/ci/verify-attestations.sh`. Kein Pflicht-Check; ein Fehlschlag zeigt sich erst nach dem Merge.
+- **Geteilte Schritte** stehen als Bash-Skript unter `scripts/ci/` (`new-throwaway-certificates.sh`, `invoke-image-scan.sh`, `verify-attestations.sh`), Aufruf über `bash scripts/...`. Der Schwellenwert des Image-Scans steht nur in `invoke-image-scan.sh`, nie zusätzlich in einem Workflow.
 
 ## Konfigurationsdateien für andere Werkzeuge
 

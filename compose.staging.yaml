@@ -6,7 +6,7 @@
 #
 # Haertung, Limits, tmpfs, Netze und Pins erbt diese Datei aus compose.yaml;
 # hier steht nur, was auf Staging anders ist. Was Compose daraus
-# zusammenfuehrt, prueft scripts/test-staging-config.sh an der gerenderten
+# zusammenfuehrt, prueft scripts/tests/test-staging-config.sh an der gerenderten
 # Konfiguration (E-5-91), nicht an dieser Datei.
 #
 # Merge-Regeln (E-5-86): Compose haengt Listen wie ports und volumes an die

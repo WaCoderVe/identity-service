@@ -4,7 +4,7 @@ paths:
   - "**/.dockerignore"
   - "**/compose*.y*ml"
   - "**/nginx*.conf"
-  - "scripts/New-LocalDevCertificates.ps1"
+  - "scripts/local/New-LocalDevCertificates.ps1"
 ---
 
 # Container, Compose und nginx – Regeln für diese Pfade
@@ -43,4 +43,4 @@ Gilt zusätzlich zu `CLAUDE.md`. Dockerfile, `compose.yaml` und `nginx.conf` sin
 
 ## Lokale Zertifikate
 
-- Eigene CA über `scripts/New-LocalDevCertificates.ps1` (openssl, ECDSA P-256): CA 730 Tage, Leafs 90 Tage; die CA wird nur in `Cert:\CurrentUser\Root` eingetragen und nie still überschrieben. `certs/` ist nie versioniert und nie im Image; der CA-Schlüssel ist das sensibelste Artefakt dieses Setups.
+- Eigene CA über `scripts/local/New-LocalDevCertificates.ps1` (openssl, ECDSA P-256): CA 730 Tage, Leafs 90 Tage; die CA wird nur in `Cert:\CurrentUser\Root` eingetragen und nie still überschrieben. `certs/` ist nie versioniert und nie im Image; der CA-Schlüssel ist das sensibelste Artefakt dieses Setups.
