@@ -213,9 +213,9 @@ facts() {
   printf 'freigabe\trun\t%s\n' "$1"
   printf 'freigabe\tattempt\t3\n'
   printf 'freigabe\tcommit\t%s\n' "$2"
-  printf 'freigabe\tapi\tghcr.io/xxxcoder999xxx/identity-service@sha256:%s\n' "$(hex 1 64)"
-  printf 'freigabe\tnginx\tghcr.io/xxxcoder999xxx/identity-service-nginx@sha256:%s\n' "$(hex 2 64)"
-  printf 'freigabe\tlego\tghcr.io/xxxcoder999xxx/identity-service-lego@sha256:%s\n' "$(hex 3 64)"
+  printf 'freigabe\tapi\tghcr.io/wacoderve/identity-service@sha256:%s\n' "$(hex 1 64)"
+  printf 'freigabe\tnginx\tghcr.io/wacoderve/identity-service-nginx@sha256:%s\n' "$(hex 2 64)"
+  printf 'freigabe\tlego\tghcr.io/wacoderve/identity-service-lego@sha256:%s\n' "$(hex 3 64)"
 }
 
 # Gueltiger Erst-Schalter: root-eigen, fuer uns nicht schreibbar.

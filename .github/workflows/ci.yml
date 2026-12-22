@@ -227,9 +227,9 @@ jobs:
           # Platzhalter für die Pflichtvariablen aus compose.staging.yaml. Die
           # Prüfung braucht keine echten Werte: Digests aus Nullen, Pfade zu
           # den Wegwerf-Zertifikaten des Laufs und einer Dummy-Datei.
-          API_IMAGE: ghcr.io/xxxcoder999xxx/identity-service@sha256:0000000000000000000000000000000000000000000000000000000000000000
-          NGINX_IMAGE: ghcr.io/xxxcoder999xxx/identity-service-nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000
-          LEGO_IMAGE: ghcr.io/xxxcoder999xxx/identity-service-lego@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          API_IMAGE: ghcr.io/wacoderve/identity-service@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          NGINX_IMAGE: ghcr.io/wacoderve/identity-service-nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          LEGO_IMAGE: ghcr.io/wacoderve/identity-service-lego@sha256:0000000000000000000000000000000000000000000000000000000000000000
           STAGING_SERVER_NAME_FILE: ./ci-staging/server_name.conf
           STAGING_CA_DIR: ./certs/ca
           STAGING_API_CERT_DIR: ./certs/api

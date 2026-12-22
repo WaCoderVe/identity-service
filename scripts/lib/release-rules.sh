@@ -36,7 +36,7 @@ readonly RELEASE_RULES='
 def fail($grund): error("Freigabe ungueltig: " + $grund);
 def ref_ok($paket):
   if type == "string"
-  then test("^ghcr\\.io/xxxcoder999xxx/" + $paket + "@sha256:[0-9a-f]{64}$")
+  then test("^ghcr\\.io/wacoderve/" + $paket + "@sha256:[0-9a-f]{64}$")
   else false
   end;
 if type != "object" then fail("Wurzel ist kein Objekt")
@@ -66,10 +66,10 @@ end
 # Paket, Tag und signierender Workflow der Freigabe. Der Tag zeigt immer auf
 # die neueste Freigabe; der Server prueft per Tag und arbeitet danach nur
 # noch mit dem verifizierten Digest (gemessen am 2026-11-23).
-readonly RELEASE_IMAGE_NAME="ghcr.io/xxxcoder999xxx/identity-service-release"
+readonly RELEASE_IMAGE_NAME="ghcr.io/wacoderve/identity-service-release"
 readonly RELEASE_TAG="staging"
 readonly RELEASE_WORKFLOW="release-staging.yml"
-readonly RELEASE_PREDICATE_TYPE="https://github.com/xXxCoder999xXx/identity-service/release/v1"
+readonly RELEASE_PREDICATE_TYPE="https://github.com/WaCoderVe/identity-service/release/v1"
 
 # Feste Dateiliste des Bundles (E-5-155): nur Daten, keine Skripte. Ein
 # Release darf seine eigenen Pruefer nicht mitbringen (E-5-117).
@@ -110,7 +110,7 @@ else
   | ($v.signature.certificate.sourceRepositoryDigest // "") as $commit
   | ($v.statement.subject // []) as $subject
   | if ($uri | type) != "string"
-      or ($uri | test("^https://github\\.com/xXxCoder999xXx/identity-service/actions/runs/[1-9][0-9]*/attempts/[1-9][0-9]*$") | not)
+      or ($uri | test("^https://github\\.com/WaCoderVe/identity-service/actions/runs/[1-9][0-9]*/attempts/[1-9][0-9]*$") | not)
       then error("Freigabe-Nachweis: runInvocationURI fehlt oder hat eine unerwartete Form")
     elif ($commit | type) != "string" or ($commit | test("^[0-9a-f]{40}$") | not)
       then error("Freigabe-Nachweis: sourceRepositoryDigest fehlt oder ist keine Commit-SHA")

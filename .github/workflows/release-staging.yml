@@ -81,7 +81,7 @@ jobs:
       # Muss RELEASE_IMAGE_NAME in scripts/lib/release-rules.sh gleichen;
       # verify-release.sh lehnt jeden anderen Namen ab, und
       # test-release-file.sh vergleicht beide.
-      RELEASE_IMAGE: ghcr.io/xxxcoder999xxx/identity-service-release
+      RELEASE_IMAGE: ghcr.io/wacoderve/identity-service-release
       LOCAL_IMAGE: identity-service-release:build
 
     steps:
@@ -148,7 +148,7 @@ jobs:
           subject-digest: ${{ steps.push.outputs.digest }}
           # Muss RELEASE_PREDICATE_TYPE in scripts/lib/release-rules.sh
           # gleichen (test-release-file.sh vergleicht beide).
-          predicate-type: https://github.com/xXxCoder999xXx/identity-service/release/v1
+          predicate-type: https://github.com/WaCoderVe/identity-service/release/v1
           predicate-path: deploy/staging.json
           push-to-registry: true
           create-storage-record: false

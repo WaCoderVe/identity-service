@@ -55,7 +55,7 @@ jobs:
     env:
       # Name in der Registry: kleingeschrieben und OHNE Tag (der Nachweis
       # bezeichnet das Image über seinen Digest).
-      IMAGE_NAME: ghcr.io/xxxcoder999xxx/identity-service
+      IMAGE_NAME: ghcr.io/wacoderve/identity-service
       # Name, den compose dem gebauten Image gibt (<Projekt>-<Dienst>).
       LOCAL_IMAGE: identity-service-api
 

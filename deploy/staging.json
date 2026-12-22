@@ -2,8 +2,8 @@
   "schema": 1,
   "environment": "staging",
   "images": {
-    "api": "ghcr.io/xxxcoder999xxx/identity-service@sha256:fd9917565e138b1bab11cab1f7e78fd0d732342c2110e86ce199918baedc32bb",
-    "nginx": "ghcr.io/xxxcoder999xxx/identity-service-nginx@sha256:8f0da424e0cc824374edc66950e4f17096e0be6a9e43979c0192a925f913d2d4",
-    "lego": "ghcr.io/xxxcoder999xxx/identity-service-lego@sha256:beaf918a51cdc374c50234d60e95adc48fd7dba51175893c15b637b383a9512b"
+    "api": "ghcr.io/wacoderve/identity-service@sha256:fd9917565e138b1bab11cab1f7e78fd0d732342c2110e86ce199918baedc32bb",
+    "nginx": "ghcr.io/wacoderve/identity-service-nginx@sha256:8f0da424e0cc824374edc66950e4f17096e0be6a9e43979c0192a925f913d2d4",
+    "lego": "ghcr.io/wacoderve/identity-service-lego@sha256:beaf918a51cdc374c50234d60e95adc48fd7dba51175893c15b637b383a9512b"
   }
 }

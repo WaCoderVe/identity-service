@@ -72,7 +72,7 @@ jobs:
 
     env:
       # Name in der Registry: kleingeschrieben und OHNE Tag.
-      IMAGE_NAME: ghcr.io/xxxcoder999xxx/identity-service-lego
+      IMAGE_NAME: ghcr.io/wacoderve/identity-service-lego
       LOCAL_IMAGE: identity-service-lego:publish
 
     steps:

@@ -61,7 +61,7 @@ fi
 rm -f "${work}/linkprobe"
 
 hex() { printf "$1%.0s" $(seq 1 "$2"); }
-prefix="ghcr.io/xxxcoder999xxx"
+prefix="ghcr.io/wacoderve"
 run_a="45202570572"
 run_b="45437830490"
 commit_a="$(hex a 40)"
@@ -661,7 +661,7 @@ hasnt "Release-Ordner fehlt: keine Freigabe geholt" "fetch "
 reset
 with_current
 . "${work}/write-json" "${sd}/releases/${commit_a}/deploy/staging.json" \
-  "ghcrXio/xxxcoder999xxx/identity-service@sha256:$(hex a 64)" "${old_nginx}" "${old_lego}"
+  "ghcrXio/wacoderve/identity-service@sha256:$(hex a 64)" "${old_nginx}" "${old_lego}"
 export FAKE_BAD_API="${new_api}"
 deploy "alte Freigabe mit fremdem Host: kein Rueckweg" 10 "kein Rueckweg moeglich"
 

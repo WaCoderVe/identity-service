@@ -21,12 +21,15 @@
 # --- Erwartete Werte (E-5-122) -----------------------------------------------
 # Nicht geheim; Aenderungen nur per PR mit CODEOWNERS. Die Kennungen sind
 # die festen Nummern von Repository und Besitzer (E-5-121), abgelesen am
-# 2026-11-23 ueber die GitHub-API (repos/xXxCoder999xXx/identity-service).
-readonly EXPECTED_REPO="xXxCoder999xXx/identity-service"
+# 2026-11-23 und nach der Umbenennung des Kontos am 2026-12-22 erneut
+# (unveraendert) ueber die GitHub-API (repos/WaCoderVe/identity-service).
+# Name und Namensraum folgen der Umbenennung (E-5-213); der alte Name ist frei
+# und darf nirgends mehr akzeptiert werden.
+readonly EXPECTED_REPO="WaCoderVe/identity-service"
 readonly EXPECTED_SERVER_URL="https://github.com"
 readonly EXPECTED_REPO_ID="1296648545"
 readonly EXPECTED_OWNER_ID="291064355"
-readonly REGISTRY_PREFIX="ghcr.io/xxxcoder999xxx"
+readonly REGISTRY_PREFIX="ghcr.io/wacoderve"
 
 # Bekannt oeffentliches Paket fuer die Gegenprobe von
 # scripts/verify-package-private.sh auf dem Server (E-5-171). Der Server hat
