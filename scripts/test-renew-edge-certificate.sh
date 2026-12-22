@@ -50,7 +50,7 @@ fi
 rm -f "${work}/linkprobe"
 
 hex() { printf "$1%.0s" $(seq 1 "$2"); }
-prefix="ghcr.io/xxxcoder999xxx"
+prefix="ghcr.io/wacoderve"
 commit_a="$(hex a 40)"
 api_ref="${prefix}/identity-service@sha256:$(hex 1 64)"
 nginx_ref="${prefix}/identity-service-nginx@sha256:$(hex 2 64)"

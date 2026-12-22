@@ -6,7 +6,7 @@
 # kann.
 #
 # Aufruf:  bash verify-attestations-server.sh IMAGE_REF NGINX_DOCKERFILE
-#          IMAGE_REF         ghcr.io/xxxcoder999xxx/<paket>@sha256:<64 hex>
+#          IMAGE_REF         ghcr.io/wacoderve/<paket>@sha256:<64 hex>
 #          NGINX_DOCKERFILE  docker/nginx/Dockerfile aus dem Release-Ordner
 #                            (Quelle des fremden Images fuer die Gegenprobe,
 #                            E-5-132)

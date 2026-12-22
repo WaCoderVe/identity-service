@@ -11,49 +11,49 @@
 # =============================================================================
 
 # Fallback: alles gehört der Projekt-Ownerin.
-*                           @xXxCoder999xXx
+*                           @WaCoderVe
 
 # --- Sicherheitskritische Pfade (explizit, obwohl vom Fallback abgedeckt: ---
 # --- Sichtbarkeit IST der Zweck dieser Einträge) -----------------------------
 
 # Pipeline-Definitionen, Dependabot, dieses Dokument selbst
-/.github/                   @xXxCoder999xXx
+/.github/                   @WaCoderVe
 
 # Build-Governance: Compiler-Strenge, Toolchain, Abhängigkeits-Regeln
-/Directory.Build.props      @xXxCoder999xXx
-/Directory.Packages.props   @xXxCoder999xXx
-/nuget.config               @xXxCoder999xXx
-/global.json                @xXxCoder999xXx
+/Directory.Build.props      @WaCoderVe
+/Directory.Packages.props   @WaCoderVe
+/nuget.config               @WaCoderVe
+/global.json                @WaCoderVe
 
 # Merge-Governance (Ruleset-Definition)
-/docs/governance/           @xXxCoder999xXx
+/docs/governance/           @WaCoderVe
 
 # Entwicklungsskripte mit Systemwirkung: New-LocalDevCertificates.ps1 erzeugt
 # eine CA und schreibt sie in den Windows Trust Store. Eine unbemerkte Änderung
 # hier kompromittiert jede TLS-Verifikation auf dieser Maschine.
-/scripts/                   @xXxCoder999xXx
+/scripts/                   @WaCoderVe
 
 # Container-Einheit (Schritt 4b): Image-Bau, Build-Kontext, Stack-Definition
 # und Edge-Konfiguration. Härtung und Zero-Trust-Grenze leben in diesen Dateien.
-/Dockerfile                 @xXxCoder999xXx
-/.dockerignore              @xXxCoder999xXx
-/compose.yaml               @xXxCoder999xXx
-/compose.scan.yaml          @xXxCoder999xXx
-/compose.staging.yaml       @xXxCoder999xXx
-/nginx.conf                 @xXxCoder999xXx
-/nginx.staging.conf         @xXxCoder999xXx
+/Dockerfile                 @WaCoderVe
+/.dockerignore              @WaCoderVe
+/compose.yaml               @WaCoderVe
+/compose.scan.yaml          @WaCoderVe
+/compose.staging.yaml       @WaCoderVe
+/nginx.conf                 @WaCoderVe
+/nginx.staging.conf         @WaCoderVe
 # Härtungs-Bausteine von nginx.conf (E-5-81): TLS, Header, Limits, Proxy.
-/nginx/                     @xXxCoder999xXx
+/nginx/                     @WaCoderVe
 # Images von Drittanbietern (ADR-014): Basis-Pins, Prozess-UID, Mountpunkte
 # (E-5-80). Ordnerebene, damit jedes künftige Image erfasst ist (E-5-84).
-/docker/                    @xXxCoder999xXx
+/docker/                    @WaCoderVe
 
 # Staging-Freigabe (ADR-017, E-5-153): deploy/staging.json legt fest, welche
 # Images auf Staging laufen. Eine Änderung hier IST ein Deploy.
-/deploy/                    @xXxCoder999xXx
+/deploy/                    @WaCoderVe
 
 # Agenten-Harness: legt fest, was der KI-Agent im Repository darf (Regeln,
 # Berechtigungen, Hooks, Skills). Eine unbemerkte Änderung hier hebelt die
 # Grenzen aus CLAUDE.md Abschnitt 6 aus (6.3.4).
-/CLAUDE.md                  @xXxCoder999xXx
-/.claude/                   @xXxCoder999xXx
+/CLAUDE.md                  @WaCoderVe
+/.claude/                   @WaCoderVe

@@ -105,7 +105,7 @@ expect "nginx-Digest unter api" 3 "images.api ist keine Referenz" \
 expect "api-Digest unter nginx" 3 "images.nginx ist keine Referenz" \
   "$(mutate swapped-nginx '.images.nginx = .images.api')"
 expect "Tag statt Digest" 3 "images.lego ist keine Referenz" \
-  "$(mutate tag '.images.lego = "ghcr.io/xxxcoder999xxx/identity-service-lego:latest"')"
+  "$(mutate tag '.images.lego = "ghcr.io/wacoderve/identity-service-lego:latest"')"
 expect "Digest mit 63 Zeichen" 3 "images.api ist keine Referenz" \
   "$(mutate short '.images.api |= .[0:-1]')"
 expect "Digest mit 65 Zeichen" 3 "images.api ist keine Referenz" \
@@ -113,7 +113,9 @@ expect "Digest mit 65 Zeichen" 3 "images.api ist keine Referenz" \
 expect "Grossbuchstaben im Digest" 3 "images.nginx ist keine Referenz" \
   "$(mutate upper '.images.nginx |= sub("sha256:[0-9a-f]"; "sha256:A")')"
 expect "anderer Besitzer" 3 "images.api ist keine Referenz" \
-  "$(mutate owner '.images.api |= sub("xxxcoder999xxx"; "fremd")')"
+  "$(mutate owner '.images.api |= sub("wacoderve"; "fremd")')"
+expect "alter Namensraum vor der Umbenennung (E-5-213)" 3 "images.api ist keine Referenz" \
+  "$(mutate old-owner '.images.api |= sub("wacoderve"; "xxxcoder999xxx")')"
 expect "andere Registry" 3 "images.lego ist keine Referenz" \
   "$(mutate registry '.images.lego |= sub("^ghcr\\.io"; "docker.io")')"
 expect "Zahl statt Referenz" 3 "images.api ist keine Referenz" \
@@ -177,6 +179,8 @@ fi
 # signiert, als der Server erwartet.
 # shellcheck source=lib/release-rules.sh
 . "${here}/lib/release-rules.sh"
+# shellcheck source=lib/registry-only.sh
+. "${here}/lib/registry-only.sh"
 root="${here}/.."
 workflow="${root}/.github/workflows/release-staging.yml"
 
@@ -246,6 +250,53 @@ else
   consistency "predicate-type im Workflow = RELEASE_PREDICATE_TYPE" nein "weicht ab oder fehlt"
 fi
 
+# Namensraum: eine Quelle der Wahrheit (E-5-213). REGISTRY_PREFIX und
+# EXPECTED_REPO in lib/registry-only.sh geben vor; Workflows, Freigabe-Regeln
+# und CODEOWNERS muessen dazu passen. Eine Umbenennung, die eine Stelle
+# vergisst, wird hier rot statt erst am Server.
+for pair in publish.yml:identity-service publish-nginx.yml:identity-service-nginx \
+  publish-lego.yml:identity-service-lego; do
+  wf="${pair%%:*}"
+  pkg="${pair#*:}"
+  if grep --quiet --line-regexp --fixed-strings \
+    "      IMAGE_NAME: ${REGISTRY_PREFIX}/${pkg}" "${root}/.github/workflows/${wf}"; then
+    consistency "IMAGE_NAME in ${wf} = REGISTRY_PREFIX/${pkg}" ja ""
+  else
+    consistency "IMAGE_NAME in ${wf} = REGISTRY_PREFIX/${pkg}" nein "weicht ab oder fehlt"
+  fi
+done
+if [ "${RELEASE_IMAGE_NAME}" = "${REGISTRY_PREFIX}/identity-service-release" ]; then
+  consistency "RELEASE_IMAGE_NAME = REGISTRY_PREFIX/identity-service-release" ja ""
+else
+  consistency "RELEASE_IMAGE_NAME = REGISTRY_PREFIX/identity-service-release" nein "weicht ab"
+fi
+if [ "${RELEASE_PREDICATE_TYPE}" = "https://github.com/${EXPECTED_REPO}/release/v1" ]; then
+  consistency "RELEASE_PREDICATE_TYPE passt zu EXPECTED_REPO" ja ""
+else
+  consistency "RELEASE_PREDICATE_TYPE passt zu EXPECTED_REPO" nein "weicht ab"
+fi
+lower_owner="$(printf '%s' "${EXPECTED_REPO%%/*}" | tr '[:upper:]' '[:lower:]')"
+if [ "${REGISTRY_PREFIX}" = "ghcr.io/${lower_owner}" ]; then
+  consistency "REGISTRY_PREFIX passt zu EXPECTED_REPO" ja ""
+else
+  consistency "REGISTRY_PREFIX passt zu EXPECTED_REPO" nein "weicht ab"
+fi
+for ref in "$(jq --raw-output '.images.api' "${base}")" \
+  "$(jq --raw-output '.images.nginx' "${base}")" "$(jq --raw-output '.images.lego' "${base}")"; do
+  case "${ref}" in
+    "${REGISTRY_PREFIX}/"*) consistency "staging.json unter REGISTRY_PREFIX: ${ref%%@*}" ja "" ;;
+    *) consistency "staging.json unter REGISTRY_PREFIX: ${ref%%@*}" nein "anderer Namensraum" ;;
+  esac
+done
+codeowners="${root}/.github/CODEOWNERS"
+foreign="$(grep --invert-match --extended-regexp '^[[:space:]]*(#|$)' "${codeowners}" \
+  | grep --invert-match --extended-regexp "^[^[:space:]]+[[:space:]]+@${EXPECTED_REPO%%/*}\$" || true)"
+if [ -z "${foreign}" ]; then
+  consistency "CODEOWNERS nennt nur @${EXPECTED_REPO%%/*}" ja ""
+else
+  consistency "CODEOWNERS nennt nur @${EXPECTED_REPO%%/*}" nein "andere Eintraege: ${foreign}"
+fi
+
 # --- RELEASE_FACTS mit jq (der Server nutzt gojq; lokal belegt) -------------
 pred="$(jq --compact-output . "${base}")"
 facts_input() { # URI COMMIT DIGEST PREDICATE ANZAHL
@@ -256,7 +307,7 @@ facts_input() { # URI COMMIT DIGEST PREDICATE ANZAHL
         statement: { subject: [ { name: "x", digest: { sha256: $digest } } ], predicate: $pred } } }
     | [ limit($n; repeat(.)) ]'
 }
-uri='"https://github.com/xXxCoder999xXx/identity-service/actions/runs/45177231370/attempts/2"'
+uri='"https://github.com/WaCoderVe/identity-service/actions/runs/45177231370/attempts/2"'
 commit='"768bbb42c5387682d63087b1ad6be24f494b9aa2"'
 digest='"63a1ae6e173e43cd5a2ff9a9ab817d7da0efa4f1700d36c2dcfe0a94887ed6a8"'
 
@@ -282,6 +333,8 @@ facts_case "zwei Nachweise" 5 "genau einen Nachweis, gefunden 2" "$(facts_input 
 facts_case "kein Nachweis" 5 "genau einen Nachweis, gefunden 0" "$(facts_input "${uri}" "${commit}" "${digest}" "${pred}" 0)"
 facts_case "fremdes Repository in runInvocationURI" 5 "runInvocationURI" \
   "$(facts_input '"https://github.com/evil/identity-service/actions/runs/1/attempts/1"' "${commit}" "${digest}" "${pred}" 1)"
+facts_case "altes Repository in runInvocationURI (E-5-213)" 5 "runInvocationURI" \
+  "$(facts_input '"https://github.com/xXxCoder999xXx/identity-service/actions/runs/1/attempts/1"' "${commit}" "${digest}" "${pred}" 1)"
 facts_case "runInvocationURI fehlt" 5 "runInvocationURI" "$(facts_input null "${commit}" "${digest}" "${pred}" 1)"
 facts_case "Commit gekuerzt" 5 "sourceRepositoryDigest" "$(facts_input "${uri}" '"768bbb4"' "${digest}" "${pred}" 1)"
 facts_case "subject ohne Digest" 5 "subject hat keinen sha256-Digest" "$(facts_input "${uri}" "${commit}" '"abc"' "${pred}" 1)"

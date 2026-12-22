@@ -56,7 +56,7 @@ readonly ATTEST_FACTS='.[] | .verificationResult
   | @tsv'
 
 # Prueft die Eingaben und legt die abgeleiteten Werte fest.
-# $1 REPO            owner/name, z. B. xXxCoder999xXx/identity-service
+# $1 REPO            owner/name, z. B. WaCoderVe/identity-service
 # $2 SERVER_URL      z. B. https://github.com
 # $3 IMAGE_NAME      Name in der Registry ohne Tag und ohne Digest
 # $4 DIGEST          sha256:... des Images

@@ -5,7 +5,7 @@
 # Token, erwartete Werte als Konstanten.
 #
 # Aufruf:  bash verify-release.sh RELEASE_REF NGINX_DOCKERFILE
-#          RELEASE_REF       ghcr.io/xxxcoder999xxx/identity-service-release:staging
+#          RELEASE_REF       ghcr.io/wacoderve/identity-service-release:staging
 #                            oder ...identity-service-release@sha256:<64 hex>
 #          NGINX_DOCKERFILE  Quelle des fremden Images fuer die Gegenprobe
 #                            (E-5-132)

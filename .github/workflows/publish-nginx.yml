@@ -63,7 +63,7 @@ jobs:
 
     env:
       # Name in der Registry: kleingeschrieben und OHNE Tag.
-      IMAGE_NAME: ghcr.io/xxxcoder999xxx/identity-service-nginx
+      IMAGE_NAME: ghcr.io/wacoderve/identity-service-nginx
       # Name aus compose.yaml (image: neben build:).
       LOCAL_IMAGE: identity-service-nginx:local
 

@@ -55,7 +55,7 @@ printf '%s' "${code}"
 EOF
 chmod +x "${work}/bin/curl"
 
-own="ghcr.io/xxxcoder999xxx/identity-service-release"
+own="ghcr.io/wacoderve/identity-service-release"
 scan_public="$(sed --quiet --regexp-extended \
   's/^ *image: ghcr\.io\/([^:@]+)[:@].*/\1/p' "${here}/../compose.scan.yaml" | head -n 1)"
 [ -n "${scan_public}" ] || fail 2 "Kein Vergleichspaket in compose.scan.yaml gefunden."
