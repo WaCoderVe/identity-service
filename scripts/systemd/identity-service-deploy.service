@@ -73,10 +73,12 @@ RuntimeDirectoryMode=0700
 CacheDirectory=identity-service-deploy
 CacheDirectoryMode=0700
 UMask=0077
-# Obergrenze fuer den ganzen Lauf. Sie liegt ueber der Summe der Timeouts im
-# Skript (Login, Pulls, compose up, Health, Rueckweg: rund 30 Minuten), damit
-# systemd nie einen Rueckweg abbricht. Die gh-Aufrufe der Pruefskripte haben
-# noch kein eigenes Timeout (offener Punkt); fuer sie gilt nur diese Grenze.
+# Obergrenze fuer den ganzen Lauf (E-5-189). Damit systemd nie mitten im
+# Umschalten oder im Rueckweg abbricht, prueft deploy-staging.sh vor dem
+# ersten veraendernden Schritt, ob die Reserve fuer den Rest noch reicht,
+# sonst Exit 14 (E-5-212). Der Wert steht dort als DEPLOY_TIMEOUT_SECONDS;
+# ein Test haelt beide gleich. Jeder gh-Aufruf hat eine eigene Grenze von
+# 30 s (E-5-211).
 TimeoutStartSec=45min
 NoNewPrivileges=yes
 CapabilityBoundingSet=

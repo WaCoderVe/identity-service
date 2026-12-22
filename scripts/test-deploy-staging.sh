@@ -86,6 +86,9 @@ export FAKE_LOG="${work}/calls.log"
 export FAKE_RUNNING="${work}/running"
 export FAKE_LOGIN_STDIN="${work}/login.stdin"
 export FAKE_CONTAINERS="${work}/containers"
+# Uhr fuer die Zeitpruefung (E-5-212): reset schreibt den Start, der Ersatz
+# fuer fetch-release.sh (laeuft dazwischen) stellt sie um FAKE_ELAPSED vor.
+export DEPLOY_UPTIME_FILE="${work}/uptime"
 
 # staging.json wie in deploy/: Parameter DATEI API NGINX LEGO
 cat >"${work}/write-json" <<'EOF'
@@ -97,6 +100,7 @@ cat >"${inst}/fetch-release.sh" <<EOF
 #!/usr/bin/env bash
 echo "fetch \$*" >>"\${FAKE_LOG}"
 echo "== Ersatz fuer fetch-release.sh"
+printf '%s.17 5.00\n' "\$((1000000 + \${FAKE_ELAPSED:-0}))" >"\${DEPLOY_UPTIME_FILE}"
 [ "\${FAKE_FETCH_EXIT:-0}" = "0" ] || exit "\${FAKE_FETCH_EXIT}"
 if [ -n "\${FAKE_FETCH_OUT:-}" ]; then printf '%s' "\${FAKE_FETCH_OUT}"; exit 0; fi
 dir="-"
@@ -213,18 +217,20 @@ cat >"${work}/bin/sleep" <<'EOF'
 #!/usr/bin/env bash
 exit 0
 EOF
+
 chmod +x "${work}/bin/"* "${inst}/"*.sh
 
 # --- Ausgangszustand je Fall ----------------------------------------------------
 sd="${work}/state-dir"
 reset() {
-  rm -rf -- "${sd}" "${work}/cred" "${work}/run" "${work}/site" "${FAKE_LOG}" "${FAKE_RUNNING}" "${FAKE_LOGIN_STDIN}" "${FAKE_CONTAINERS}" "${FAKE_CONTAINERS}.calls"
+  rm -rf -- "${sd}" "${work}/cred" "${work}/run" "${work}/site" "${FAKE_LOG}" "${FAKE_RUNNING}" "${FAKE_LOGIN_STDIN}" "${FAKE_CONTAINERS}" "${FAKE_CONTAINERS}.calls" "${DEPLOY_UPTIME_FILE}"
   mkdir -p "${sd}/releases" "${work}/cred" "${work}/run" "${work}/site/ca" "${work}/site/api-tls"
   printf '%s\n' "${token}" >"${work}/cred/ghcr-token"
   printf '%s\n' "${ping_url}" >"${work}/cred/ping-url"
   printf 'server_name staging.example.test;\n' >"${work}/site/server_name.conf"
   printf 'FROM nginxinc/nginx-unprivileged@sha256:%s\n' "$(hex e 64)" >"${work}/site/install.Dockerfile"
   : >"${FAKE_LOG}"
+  printf '1000000.42 5.00\n' >"${DEPLOY_UPTIME_FILE}"
   export CREDENTIALS_DIRECTORY="${work}/cred"
   export RUNTIME_DIRECTORY="${work}/run"
   export GHCR_USERNAME="deploy-bot"
@@ -236,7 +242,8 @@ reset() {
   unset FAKE_FETCH_EXIT FAKE_FETCH_OUT FAKE_FETCH_DIR FAKE_NO_DIR FAKE_VIS_EXIT FAKE_ATTEST_FAIL_REF \
     FAKE_ATTEST_EXIT FAKE_LOGIN_EXIT FAKE_PULL_EXIT FAKE_INSPECT_OUT FAKE_COMPOSE_FAIL_API \
     FAKE_BAD_API FAKE_PING_EXIT FAKE_FLOCK_EXIT FAKE_INFO_EXIT FAKE_SECURITY \
-    FAKE_PS_EXIT FAKE_PS_FAIL_FROM FAKE_RM_KEEP FAKE_RM_EXIT FAKE_LEGO_LEAVE FAKE_LEGO_EXIT
+    FAKE_PS_EXIT FAKE_PS_FAIL_FROM FAKE_RM_KEEP FAKE_RM_EXIT FAKE_LEGO_LEAVE FAKE_LEGO_EXIT \
+    FAKE_ELAPSED
 }
 
 # Laufender alter Stand: Release a ist ausgerollt und gesund.
@@ -432,6 +439,60 @@ export FAKE_BAD_API="${old_api}"
 deploy "noop, Stand ungesund" 12 "laufende Stand ist ungesund"
 hasnt "noop ungesund: kein compose" "docker compose"
 ping_is "noop ungesund: fail-Ping mit Code" "${ping_url}/fail" "deploy-staging exit 12"
+
+echo "== Zeitbudget vor dem Umschalten (Exit 14, E-5-212)"
+# Unit und Skript muessen dieselbe Grenze nennen (eine Wahrheit).
+unit="${here}/systemd/identity-service-deploy.service"
+unit_min="$(sed --quiet --regexp-extended 's/^TimeoutStartSec=([0-9]+)min$/\1/p' "${unit}")"
+script_s="$(sed --quiet --regexp-extended 's/^readonly DEPLOY_TIMEOUT_SECONDS=([0-9]+)$/\1/p' "${here}/deploy-staging.sh")"
+reserve_s="$(sed --quiet --regexp-extended 's/^readonly SWITCH_RESERVE_SECONDS=([0-9]+)$/\1/p' "${here}/deploy-staging.sh")"
+if [ -n "${unit_min}" ] && [ -n "${script_s}" ] && [ $((unit_min * 60)) = "${script_s}" ]; then
+  ok "Grenze im Skript (${script_s} s) = TimeoutStartSec der Unit (${unit_min} min)"
+else
+  bad "Grenze im Skript '${script_s}' passt nicht zu TimeoutStartSec '${unit_min}min'"
+fi
+[ -n "${reserve_s}" ] || reserve_s=0
+last_ok=$((script_s - reserve_s))
+
+reset
+with_current
+export FAKE_ELAPSED="${last_ok}"
+deploy "deploy: Reserve passt genau" 0 "Ausgerollt: run ${run_b}"
+
+reset
+with_current
+export FAKE_ELAPSED=$((last_ok + 1))
+deploy "deploy: Reserve reicht nicht" 14 "Zeitbudget vor dem Umschalten erschoepft"
+hasnt "Zeitbudget: kein compose up" "up -d"
+current_is "Zeitbudget: current unveraendert" "releases/${commit_a}"
+state_run_is "Zeitbudget: Zustand unveraendert" "${run_a}"
+ping_is "Zeitbudget: fail-Ping mit Code" "${ping_url}/fail" "deploy-staging exit 14"
+
+reset
+export FAKE_DECISION="first" FAKE_ELAPSED=$((last_ok + 1))
+deploy "first: Reserve reicht nicht" 14 "Zeitbudget vor dem Umschalten erschoepft"
+hasnt "first, Zeitbudget: kein lego" "--profile acme"
+hasnt "first, Zeitbudget: kein compose up" "up -d"
+current_is "first, Zeitbudget: kein current" "-"
+
+reset
+with_current
+export FAKE_ELAPSED=-5
+deploy "Uhr laeuft rueckwaerts: Exit 2 (fail closed)" 2 "Uhr lief rueckwaerts"
+hasnt "Uhr rueckwaerts: kein compose up" "up -d"
+current_is "Uhr rueckwaerts: current unveraendert" "releases/${commit_a}"
+
+reset
+with_current
+printf 'kaputt\n' >"${DEPLOY_UPTIME_FILE}"
+deploy "Uhr nicht lesbar: Exit 2" 2 "Startzeit nicht lesbar"
+hasnt "Uhr nicht lesbar: keine Freigabe geholt" "fetch "
+
+reset
+with_current
+export FAKE_DECISION="noop" FAKE_RUN="${run_a}" FAKE_COMMIT="${commit_a}" FAKE_BUNDLE="${bundle_a}"
+export FAKE_ELAPSED=99999
+deploy "noop: Zeitbudget ohne Bedeutung (nichts wird umgeschaltet)" 0 "Nichts zu tun"
 
 echo "== Sperre und Ping"
 reset

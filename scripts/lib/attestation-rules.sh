@@ -31,6 +31,15 @@
 #      beweist nichts (z. B. Netzfehler, Token, Ratenbegrenzung)
 # =============================================================================
 
+# Zeitgrenze je gh-Aufruf (E-5-211). gh hat keine eigene Grenze; haengt die
+# GitHub-API oder die Registry, liefe sonst der Deploy bis zum Abbruch durch
+# systemd (45 min) ohne Grund. Gemessen dauert ein Aufruf 3 bis 6 s (Journal
+# vom 2026-12-02); 30 s sind das Fuenf- bis Zehnfache. --kill-after: Reagiert
+# gh nicht auf TERM, folgt KILL. Ein Ablauf endet mit 124 bzw. 137 und gilt
+# als Fehlschlag, in einer Gegenprobe nie als "abgelehnt" (E-5-114).
+readonly ATTEST_GH_TIMEOUT_SECONDS=30
+readonly ATTEST_GH_KILL_AFTER_SECONDS=5
+
 readonly ATTEST_BRANCH="refs/heads/main"
 readonly ATTEST_PROVENANCE="https://slsa.dev/provenance/v1"
 readonly ATTEST_SBOM="https://cyclonedx.org/bom"
@@ -106,6 +115,40 @@ attest_init() {
   readonly ATTEST_EXPECTED_OWNER_ID="${owner_id}"
 }
 
+# attest_gh_require
+# Vor jedem Aufruf von attest_gh, und zwar ausserhalb von "$( )": Dort
+# beendete attest_fail nur die Subshell. Fehlt timeout, Abbruch mit Exit 2
+# statt eines Aufrufs ohne Grenze (fail closed). Braucht attest_fail des
+# Einstiegs.
+attest_gh_require() {
+  command -v timeout >/dev/null 2>&1 || attest_fail 2 "timeout wurde nicht gefunden."
+}
+
+# attest_gh ARGUMENTE
+# Jeder Aufruf von gh, der ins Netz geht, laeuft hierueber (E-5-211; ein Test
+# prueft fuer scripts/, dass es keinen anderen gibt; nur "gh --version" ist
+# ohne Netz und ausgenommen). Rueckgabe wie gh, bei Ablauf der
+# Frist 124 (bzw. 137 nach KILL); ohne timeout 127, also nie ein Aufruf ohne
+# Grenze.
+attest_gh() {
+  timeout --kill-after="${ATTEST_GH_KILL_AFTER_SECONDS}" "${ATTEST_GH_TIMEOUT_SECONDS}" gh "$@"
+}
+
+# attest_gh_timed_out CODE
+# Rueckgabe 0, wenn CODE den Ablauf der Frist meldet: 124 von timeout, 137
+# nach KILL. 137 kann auch von aussen kommen (OOM, Stopp der Unit); beides
+# ist Fehlschlag, nur die Meldung unterscheidet (attest_gh_timeout_text).
+attest_gh_timed_out() { [ "$1" = "124" ] || [ "$1" = "137" ]; }
+
+# attest_gh_timeout_text CODE
+attest_gh_timeout_text() {
+  if [ "$1" = "124" ]; then
+    printf 'Zeitgrenze von %s s ueberschritten (gh antwortet nicht)' "${ATTEST_GH_TIMEOUT_SECONDS}"
+  else
+    printf 'gh per KILL beendet (Zeitgrenze von %s s oder von aussen)' "${ATTEST_GH_TIMEOUT_SECONDS}"
+  fi
+}
+
 # Muss bestehen UND die erwarteten Angaben enthalten.
 # $1 Titel, $2 Art des Nachweises, Rest: weitere Optionen
 # gh schreibt ohne Terminal bei Erfolg nichts: Deshalb gibt jede
@@ -114,17 +157,23 @@ attest_init() {
 # Die Feldnamen der Ausgabe sind am 2026-10-08 mit gh 2.102.0 an einem
 # oeffentlichen Nachweis (cli/cli) ausprobiert.
 attest_verify_ok() {
-  local title="$1" type="$2" out want
+  local title="$1" type="$2" out want code=0
   shift 2
   attest_group_start "${title}"
-  out="$(gh attestation verify "${ATTEST_SUBJECT}" \
+  attest_gh_require
+  out="$(attest_gh attestation verify "${ATTEST_SUBJECT}" \
     --repo "${ATTEST_REPO}" \
     --signer-workflow "${ATTEST_WORKFLOW}" \
     --source-ref "${ATTEST_BRANCH}" \
     --deny-self-hosted-runners \
     --predicate-type "${type}" \
     "$@" \
-    --format json --jq "${ATTEST_FACTS}")" || attest_fail 3 "${title}: Verifikation fehlgeschlagen."
+    --format json --jq "${ATTEST_FACTS}")" || code=$?
+  if [ "${code}" != "0" ]; then
+    attest_gh_timed_out "${code}" \
+      && attest_fail 3 "${title}: $(attest_gh_timeout_text "${code}")."
+    attest_fail 3 "${title}: Verifikation fehlgeschlagen."
+  fi
   printf 'Art | Repository | Branch | Workflow | Runner | Repository-ID | Besitzer-ID\n%s\n' "${out}"
   want="$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s' \
     "${type}" "${ATTEST_EXPECTED_REPO}" "${ATTEST_BRANCH}" "${ATTEST_EXPECTED_SIGNER}" github-hosted \
@@ -148,14 +197,21 @@ attest_verify_ok() {
 # v2.102.0 und v2.103.3 gleich, geprueft am 2026-11-03). Aendert eine neue
 # gh-Version eine Meldung, wird der Lauf rot (Exit 5), nicht still gruen.
 attest_verify_must_fail() {
-  local title="$1" reason="$2" out
+  local title="$1" reason="$2" out code=0
   shift 2
   attest_group_start "Gegenprobe: ${title}"
-  if out="$(gh attestation verify "$@" 2>&1)"; then
+  attest_gh_require
+  out="$(attest_gh attestation verify "$@" 2>&1)" || code=$?
+  if [ "${code}" = "0" ]; then
     printf '%s\n' "${out}"
     attest_fail 4 "Gegenprobe '${title}' wurde akzeptiert. Das Pruef-Gate ist wertlos."
   fi
   printf '%s\n' "${out}"
+  # Ablauf der Frist beweist nichts, auch wenn gh vorher schon eine
+  # passende Zeile geschrieben haette (fail open verhindern).
+  if attest_gh_timed_out "${code}"; then
+    attest_fail 5 "Gegenprobe '${title}': $(attest_gh_timeout_text "${code}"); sie beweist nichts."
+  fi
   if ! printf '%s\n' "${out}" | grep --extended-regexp --line-regexp --quiet -- "${reason}"; then
     attest_fail 5 "Gegenprobe '${title}' ist nicht am erwarteten Grund gescheitert und beweist nichts. Erwartet (Muster): ${reason}"
   fi
