@@ -139,6 +139,14 @@ jobs:
         # (E-5-215). Der Test prüft Format, Auswahl der Ereignisse, die Regel
         # "nur Wechsel" und beschädigte Protokolle, ohne Docker und Netz.
 
+      - name: DORA-Auswertung prüfen
+        shell: pwsh
+        run: ./scripts/Test-DoraMetrics.ps1
+        # scripts/Measure-DoraMetrics.ps1 läuft echt nur auf dem Rechner der
+        # Ownerin (E-5-216). Der Test rechnet an einem kleinen git-Repository
+        # mit bekannten Zeiten nach und prüft, dass ein kaputtes Protokoll
+        # abbricht, statt gute Zahlen zu liefern.
+
       - name: Zeitgrenze der Nachweis-Prüfung prüfen (gh-Ersatz)
         run: bash scripts/test-attestation-rules.sh
         # scripts/lib/attestation-rules.sh läuft echt in allen publish*.yml
