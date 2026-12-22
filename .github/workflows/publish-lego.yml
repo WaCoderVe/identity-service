@@ -12,7 +12,7 @@
 # gilt nie für lego und umgekehrt. Die Gegenprobe "falscher Workflow" im
 # Prüfskript beweist das bei jedem Lauf. Rechte, Auslöser und Prüfregeln sind
 # dieselben wie in publish.yml; die Prüfregeln stehen nur einmal, in
-# scripts/lib/attestation-rules.sh (Einstieg scripts/verify-attestations.sh).
+# scripts/server/lib/attestation-rules.sh (Einstieg scripts/ci/verify-attestations.sh).
 #
 # Action-Pins am 2026-10-27 gegen die offiziellen Repositories aufgelöst
 # (git ls-remote); identisch mit publish.yml.
@@ -37,13 +37,13 @@ on:
       # Dauerrot gewöhnt man sich.
       - "docker/lego/**"
       - ".github/workflows/publish-lego.yml"
-      - "scripts/invoke-image-scan.sh"
-      - "scripts/verify-attestations.sh"
-      - "scripts/verify-attestations-server.sh"
-      - "scripts/lib/attestation-rules.sh"
-      - "scripts/lib/registry-only.sh"
-      - "scripts/verify-package-private.sh"
-      - "scripts/push-image.sh"
+      - "scripts/ci/invoke-image-scan.sh"
+      - "scripts/ci/verify-attestations.sh"
+      - "scripts/server/verify-attestations-server.sh"
+      - "scripts/server/lib/attestation-rules.sh"
+      - "scripts/server/lib/registry-only.sh"
+      - "scripts/server/verify-package-private.sh"
+      - "scripts/ci/push-image.sh"
 
 # Baseline wie in ci.yml: alles Nichtgenannte fällt auf "none".
 permissions:
@@ -120,7 +120,7 @@ jobs:
         # durchgeht.
 
       - name: Image scannen (Bericht, Blindheits-Schutz, Gate)
-        run: bash scripts/invoke-image-scan.sh "${LOCAL_IMAGE}" lego
+        run: bash scripts/ci/invoke-image-scan.sh "${LOCAL_IMAGE}" lego
         # Dasselbe Skript, Profil und derselbe Schwellenwert wie im Job
         # "Image-Scan Drittanbieter" in ci.yml. Nebenprodukt: die Stückliste
         # scan/out/sbom.cdx.json (CycloneDX).
@@ -136,10 +136,10 @@ jobs:
         id: push
         run: |
           set -euo pipefail
-          digest="$(bash scripts/push-image.sh "${LOCAL_IMAGE}" "${IMAGE_NAME}" "${GITHUB_SHA}")"
+          digest="$(bash scripts/ci/push-image.sh "${LOCAL_IMAGE}" "${IMAGE_NAME}" "${GITHUB_SHA}")"
           echo "Veröffentlicht: ${IMAGE_NAME}@${digest}"
           echo "digest=${digest}" >> "${GITHUB_OUTPUT}"
-        # Begründung siehe publish.yml (scripts/push-image.sh, E-5-158).
+        # Begründung siehe publish.yml (scripts/ci/push-image.sh, E-5-158).
 
       # --- 4. Nachweise ------------------------------------------------------
       - name: Herkunftsnachweis ausstellen
@@ -164,19 +164,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DIGEST: ${{ steps.push.outputs.digest }}
-        run: bash scripts/verify-attestations.sh "${IMAGE_NAME}" "${DIGEST}" publish-lego.yml publish.yml
+        run: bash scripts/ci/verify-attestations.sh "${IMAGE_NAME}" "${DIGEST}" publish-lego.yml publish.yml
         # Gegenprobe "falscher Workflow" mit publish.yml: Ein Nachweis für
         # lego darf nur von diesem Workflow stammen (E-5-78).
 
       - name: Server-Prüfung nachstellen (nur Registry, ohne Token)
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
-        run: bash scripts/verify-attestations-server.sh "${IMAGE_NAME}@${DIGEST}" docker/nginx/Dockerfile
+        run: bash scripts/server/verify-attestations-server.sh "${IMAGE_NAME}@${DIGEST}" docker/nginx/Dockerfile
         # E-5-141, Begründung in publish.yml.
 
       # --- 6. Sichtbarkeit ---------------------------------------------------
       - name: Paket anonym nicht lesbar (mit Gegenprobe)
-        run: bash scripts/verify-package-private.sh "${IMAGE_NAME}"
+        run: bash scripts/server/verify-package-private.sh "${IMAGE_NAME}"
         # E-5-115 und E-5-131: Das lego-Paket war nach dem ersten Lauf
         # öffentlich, ohne dass jemand umgestellt hat (gemessen 2026-11-10).
         # Regeln, Gegenprobe und Exit-Codes stehen im Skriptkopf.

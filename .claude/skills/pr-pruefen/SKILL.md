@@ -17,9 +17,9 @@ Ziel: Fehler und Regelbrüche finden, bevor die CI oder die Ownerin sie findet. 
 
 1. **Lokale Gates**, soweit die Änderung sie berührt; Ergebnis nur am Exit-Code ablesen:
    - .NET (`src/`, `tests/`, Build-Governance): die ganze Kette aus CLAUDE.md Abschnitt 3.
-   - Bash (`scripts/`): `bash -n` und die zugehörigen `scripts/test-*.sh`.
-   - Container und nginx (`Dockerfile`, `.dockerignore`, `docker/`, `compose*.yaml`, `nginx*.conf`, `nginx/`): `docker compose up --build` und ein echter Request auf `https://localhost:8443/health` mit Prüfung der Header (`scripts/Test-Stack.ps1`); Staging-Varianten über `scripts/test-staging-config.sh`. Läuft Docker lokal nicht, das als „nicht geprüft“ melden, nicht als grün.
-   - YAML und JSON (`.github/`, `deploy/`): Struktur maschinell prüfen (`.claude/rules/lieferkette-und-ci.md`); `deploy/staging.json` mit `scripts/verify-release-file.sh` und `scripts/test-release-file.sh`.
+   - Bash (`scripts/`): `bash -n` und die zugehörigen `scripts/tests/test-*.sh`.
+   - Container und nginx (`Dockerfile`, `.dockerignore`, `docker/`, `compose*.yaml`, `nginx*.conf`, `nginx/`): `docker compose up --build` und ein echter Request auf `https://localhost:8443/health` mit Prüfung der Header (`scripts/ci/Test-Stack.ps1`); Staging-Varianten über `scripts/tests/test-staging-config.sh`. Läuft Docker lokal nicht, das als „nicht geprüft“ melden, nicht als grün.
+   - YAML und JSON (`.github/`, `deploy/`): Struktur maschinell prüfen (`.claude/rules/lieferkette-und-ci.md`); `deploy/staging.json` mit `scripts/ci/verify-release-file.sh` und `scripts/tests/test-release-file.sh`.
 2. **Code-Review:** den Skill `code-review` mit der Stufe `high` auf den aktuellen Diff anwenden. Ohne Stufe würde die zuletzt benutzte wiederverwendet; `max` und `ultra` nur, wenn der Nutzer sie ausdrücklich verlangt.
 3. **Security-Review:** den Skill `security-review` auf die Änderungen des Branches anwenden.
 4. **Abgleich mit früheren Entscheidungen:** den Skill `entscheidungen-suchen` für die Themen der Änderung anwenden. Widerspricht der Diff einer gültigen Entscheidung, ist das ein Befund wie ein Bug.

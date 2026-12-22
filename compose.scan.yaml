@@ -7,7 +7,7 @@
 # run:-Schritt der Pipeline saehe Dependabot das Image nicht.
 #
 # Aufruf nur ueber das Skript (CI und Veroeffentlichung nutzen dasselbe):
-#   bash scripts/invoke-image-scan.sh [Image]
+#   bash scripts/ci/invoke-image-scan.sh [Image]
 #
 # Das Skript exportiert das Image, erzeugt Bericht und Stueckliste und prueft
 # Blindheits-Schutz und Gate (Exit-Codes 2, 3, 4 - siehe Skriptkopf). Ein

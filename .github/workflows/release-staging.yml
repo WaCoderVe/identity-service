@@ -19,8 +19,8 @@
 #     noch der Stand von main ist (E-5-156).
 #
 # Pfadfilter (E-5-159): alle Dateien des Bundles (RELEASE_FILES in
-# scripts/lib/release-rules.sh) plus die Skripte dieses Workflows. Der
-# Abgleich Filter <-> Dateiliste steht in scripts/test-release-file.sh und
+# scripts/server/lib/release-rules.sh) plus die Skripte dieses Workflows. Der
+# Abgleich Filter <-> Dateiliste steht in scripts/tests/test-release-file.sh und
 # laeuft in jedem Pull Request.
 #
 # Erster Lauf: Das neue Paket identity-service-release startet oeffentlich
@@ -46,13 +46,13 @@ on:
       # Dieser Workflow und seine Skripte (selten Laufendes bricht sonst
       # still, Lehre aus #146)
       - ".github/workflows/release-staging.yml"
-      - "scripts/verify-release-file.sh"
-      - "scripts/verify-attestations-server.sh"
-      - "scripts/build-release-bundle.sh"
-      - "scripts/push-image.sh"
-      - "scripts/verify-package-private.sh"
-      - "scripts/verify-release.sh"
-      - "scripts/lib/**"
+      - "scripts/ci/verify-release-file.sh"
+      - "scripts/server/verify-attestations-server.sh"
+      - "scripts/ci/build-release-bundle.sh"
+      - "scripts/ci/push-image.sh"
+      - "scripts/server/verify-package-private.sh"
+      - "scripts/server/verify-release.sh"
+      - "scripts/server/lib/**"
 
 # Baseline: nur lesen. Der Job ersetzt sie (nicht erweitern).
 permissions:
@@ -78,7 +78,7 @@ jobs:
       attestations: write  # Nachweis speichern
 
     env:
-      # Muss RELEASE_IMAGE_NAME in scripts/lib/release-rules.sh gleichen;
+      # Muss RELEASE_IMAGE_NAME in scripts/server/lib/release-rules.sh gleichen;
       # verify-release.sh lehnt jeden anderen Namen ab, und
       # test-release-file.sh vergleicht beide.
       RELEASE_IMAGE: ghcr.io/wacoderve/identity-service-release
@@ -92,7 +92,7 @@ jobs:
 
       # --- 1. Freigabe pruefen -------------------------------------------------
       - name: Freigabe-Datei prüfen (Format)
-        run: bash scripts/verify-release-file.sh deploy/staging.json
+        run: bash scripts/ci/verify-release-file.sh deploy/staging.json
         # Dieselbe Prüfung wie im Pull Request (4a). Hier noch einmal, weil
         # nur signiert wird, was in DIESEM Lauf geprüft wurde.
 
@@ -108,9 +108,9 @@ jobs:
           count=0
           while IFS=$'\t' read -r key ref; do
             case "${key}" in api | nginx | lego) ;; *) continue ;; esac
-            bash scripts/verify-attestations-server.sh "${ref}" docker/nginx/Dockerfile
+            bash scripts/server/verify-attestations-server.sh "${ref}" docker/nginx/Dockerfile
             count=$((count + 1))
-          done < <(bash scripts/verify-release-file.sh deploy/staging.json)
+          done < <(bash scripts/ci/verify-release-file.sh deploy/staging.json)
           if [ "${count}" -ne 3 ]; then
             echo "::error::Erwartet drei geprüfte Images, geprüft: ${count}"
             exit 1
@@ -122,21 +122,21 @@ jobs:
 
       # --- 2. Bundle bauen und hochladen --------------------------------------
       - name: Bundle bauen
-        run: bash scripts/build-release-bundle.sh "${LOCAL_IMAGE}"
+        run: bash scripts/ci/build-release-bundle.sh "${LOCAL_IMAGE}"
         # Feste Dateiliste, leerer Build-Kontext, FROM scratch (E-5-155).
 
       - name: Bundle hochladen (Tag = Commit)
         id: push
         run: |
           set -euo pipefail
-          digest="$(bash scripts/push-image.sh "${LOCAL_IMAGE}" "${RELEASE_IMAGE}" "${GITHUB_SHA}")"
+          digest="$(bash scripts/ci/push-image.sh "${LOCAL_IMAGE}" "${RELEASE_IMAGE}" "${GITHUB_SHA}")"
           echo "Veröffentlicht: ${RELEASE_IMAGE}@${digest}"
           echo "digest=${digest}" >> "${GITHUB_OUTPUT}"
         # Erst unter dem Commit, nicht unter "staging": Der Server sieht das
         # Bundle erst, wenn es signiert und geprüft ist.
 
       - name: Paket anonym nicht lesbar (mit Gegenprobe)
-        run: bash scripts/verify-package-private.sh "${RELEASE_IMAGE}"
+        run: bash scripts/server/verify-package-private.sh "${RELEASE_IMAGE}"
         # E-5-115. Vor dem Signieren: Ein öffentliches Paket wird gar nicht
         # erst freigegeben. Beim allerersten Lauf rot (siehe Kopf).
 
@@ -146,7 +146,7 @@ jobs:
         with:
           subject-name: ${{ env.RELEASE_IMAGE }}
           subject-digest: ${{ steps.push.outputs.digest }}
-          # Muss RELEASE_PREDICATE_TYPE in scripts/lib/release-rules.sh
+          # Muss RELEASE_PREDICATE_TYPE in scripts/server/lib/release-rules.sh
           # gleichen (test-release-file.sh vergleicht beide).
           predicate-type: https://github.com/WaCoderVe/identity-service/release/v1
           predicate-path: deploy/staging.json
@@ -160,7 +160,7 @@ jobs:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           set -euo pipefail
-          bash scripts/verify-release.sh "${RELEASE_IMAGE}@${DIGEST}" docker/nginx/Dockerfile | tee release-facts.txt
+          bash scripts/server/verify-release.sh "${RELEASE_IMAGE}@${DIGEST}" docker/nginx/Dockerfile | tee release-facts.txt
           fact() { awk -F'\t' -v k="$1" '$1 == "freigabe" && $2 == k { print $3 }' release-facts.txt; }
           check() {
             if [ "$(fact "$1")" != "$2" ]; then
@@ -198,7 +198,7 @@ jobs:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           set -euo pipefail
-          staged="$(bash scripts/push-image.sh "${LOCAL_IMAGE}" "${RELEASE_IMAGE}" staging)"
+          staged="$(bash scripts/ci/push-image.sh "${LOCAL_IMAGE}" "${RELEASE_IMAGE}" staging)"
           if [ "${staged}" != "${DIGEST}" ]; then
             echo "::error::staging zeigt auf ${staged}, erwartet ${DIGEST}."
             exit 1
@@ -210,7 +210,7 @@ jobs:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           set -euo pipefail
-          bash scripts/verify-release.sh "${RELEASE_IMAGE}:staging" docker/nginx/Dockerfile | tee release-facts-tag.txt
+          bash scripts/server/verify-release.sh "${RELEASE_IMAGE}:staging" docker/nginx/Dockerfile | tee release-facts-tag.txt
           subject="$(awk -F'\t' '$1 == "freigabe" && $2 == "subject" { print $3 }' release-facts-tag.txt)"
           run="$(awk -F'\t' '$1 == "freigabe" && $2 == "run" { print $3 }' release-facts-tag.txt)"
           if [ "${subject}" != "${DIGEST}" ] || [ "${run}" != "${GITHUB_RUN_ID}" ]; then
