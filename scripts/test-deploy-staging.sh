@@ -35,7 +35,7 @@ fail() {
 
 here="${BASH_SOURCE[0]%/*}"
 [ "${here}" != "${BASH_SOURCE[0]}" ] || here="."
-for f in deploy-staging.sh lib/release-rules.sh lib/release-state.sh lib/registry-only.sh lib/staging-runtime.sh; do
+for f in deploy-staging.sh lib/release-rules.sh lib/release-state.sh lib/registry-only.sh lib/staging-runtime.sh lib/deploy-events.sh; do
   [ -r "${here}/${f}" ] || fail 2 "Datei fehlt: ${here}/${f}"
 done
 # shellcheck source=lib/release-state.sh
@@ -81,11 +81,14 @@ ping_url="https://hc-ping.example/abc-123"
 inst="${work}/inst"
 mkdir -p "${inst}/lib" "${work}/bin"
 cp "${here}/deploy-staging.sh" "${inst}/"
-cp "${here}/lib/release-rules.sh" "${here}/lib/release-state.sh" "${here}/lib/registry-only.sh" "${here}/lib/staging-runtime.sh" "${inst}/lib/"
+cp "${here}/lib/release-rules.sh" "${here}/lib/release-state.sh" "${here}/lib/registry-only.sh" "${here}/lib/staging-runtime.sh" "${here}/lib/deploy-events.sh" "${inst}/lib/"
 export FAKE_LOG="${work}/calls.log"
 export FAKE_RUNNING="${work}/running"
 export FAKE_LOGIN_STDIN="${work}/login.stdin"
 export FAKE_CONTAINERS="${work}/containers"
+# PID von deploy-staging.sh, geschrieben vom Ersatz fuer fetch-release.sh;
+# FAKE_SIGNAL_AT und FAKE_SIGNAL: Ersatz pull, up oder health schickt es dorthin.
+export FAKE_PID="${work}/pid"
 # Uhr fuer die Zeitpruefung (E-5-212): reset schreibt den Start, der Ersatz
 # fuer fetch-release.sh (laeuft dazwischen) stellt sie um FAKE_ELAPSED vor.
 export DEPLOY_UPTIME_FILE="${work}/uptime"
@@ -100,6 +103,7 @@ cat >"${inst}/fetch-release.sh" <<EOF
 #!/usr/bin/env bash
 echo "fetch \$*" >>"\${FAKE_LOG}"
 echo "== Ersatz fuer fetch-release.sh"
+echo "\${PPID}" >"\${FAKE_PID}"
 printf '%s.17 5.00\n' "\$((1000000 + \${FAKE_ELAPSED:-0}))" >"\${DEPLOY_UPTIME_FILE}"
 [ "\${FAKE_FETCH_EXIT:-0}" = "0" ] || exit "\${FAKE_FETCH_EXIT}"
 if [ -n "\${FAKE_FETCH_OUT:-}" ]; then printf '%s' "\${FAKE_FETCH_OUT}"; exit 0; fi
@@ -148,7 +152,9 @@ case "$1" in
     [ -n "${DOCKER_CONFIG:-}" ] && [ -d "${DOCKER_CONFIG}" ] || { echo "kein DOCKER_CONFIG" >&2; exit 1; }
     cat >"${FAKE_LOGIN_STDIN}"
     exit "${FAKE_LOGIN_EXIT:-0}" ;;
-  pull) exit "${FAKE_PULL_EXIT:-0}" ;;
+  pull)
+    [ "${FAKE_SIGNAL_AT:-}" != "pull" ] || kill -s "${FAKE_SIGNAL}" "$(cat "${FAKE_PID}")"
+    exit "${FAKE_PULL_EXIT:-0}" ;;
   image)
     if [ -n "${FAKE_INSPECT_OUT:-}" ]; then printf '%s\n' "${FAKE_INSPECT_OUT}"; else printf '%s\n' "${@: -1}"; fi
     exit 0 ;;
@@ -175,6 +181,7 @@ case "$1" in
       [ "${API_IMAGE}" != "${bad}" ] || exit 1
     done
     printf '%s' "${API_IMAGE}" >"${FAKE_RUNNING}"
+    [ "${FAKE_SIGNAL_AT:-}" != "up" ] || kill -s "${FAKE_SIGNAL}" "$(cat "${FAKE_PID}")"
     exit 0 ;;
 esac
 echo "unerwarteter Aufruf: $*" >&2
@@ -200,6 +207,7 @@ if [ "${ping}" = "yes" ]; then
   exit "${FAKE_PING_EXIT:-0}"
 fi
 echo "health" >>"${FAKE_LOG}"
+[ "${FAKE_SIGNAL_AT:-}" != "health" ] || kill -s "${FAKE_SIGNAL}" "$(cat "${FAKE_PID}")"
 running="$(cat "${FAKE_RUNNING}" 2>/dev/null || true)"
 [ -n "${running}" ] || exit 7
 for bad in ${FAKE_BAD_API:-}; do
@@ -243,7 +251,7 @@ reset() {
     FAKE_ATTEST_EXIT FAKE_LOGIN_EXIT FAKE_PULL_EXIT FAKE_INSPECT_OUT FAKE_COMPOSE_FAIL_API \
     FAKE_BAD_API FAKE_PING_EXIT FAKE_FLOCK_EXIT FAKE_INFO_EXIT FAKE_SECURITY \
     FAKE_PS_EXIT FAKE_PS_FAIL_FROM FAKE_RM_KEEP FAKE_RM_EXIT FAKE_LEGO_LEAVE FAKE_LEGO_EXIT \
-    FAKE_ELAPSED
+    FAKE_ELAPSED FAKE_SIGNAL_AT FAKE_SIGNAL
 }
 
 # Laufender alter Stand: Release a ist ausgerollt und gesund.
@@ -308,6 +316,16 @@ ping_is() {
   if [ "${n}" = "1" ] && grep -qF -- "ping $2 | $3" "${FAKE_LOG}"; then ok "$1"; else bad "$1: erwartet ein Ping '$2 | $3'"; grep '^ping ' "${FAKE_LOG}" | sed 's/^/  /'; fi
 }
 
+# event_is LABEL ANZAHL ENDE: Zeilen im Ereignisprotokoll und Ende der letzten.
+event_is() {
+  local n=0 line=""
+  if [ -f "${sd}/events.jsonl" ]; then
+    n="$(wc -l <"${sd}/events.jsonl" | tr -d '[:space:]')"
+    line="$(tail -n 1 "${sd}/events.jsonl")"
+  fi
+  if [ "${n}" = "$2" ] && [[ "${line}" == *"$3" ]]; then ok "$1"; else bad "$1: ${n} Zeilen, letzte '${line}'"; fi
+}
+
 # =============================================================================
 echo "== Erfolg"
 reset
@@ -315,6 +333,7 @@ with_current
 deploy "neue Freigabe: deploy" 0 "Ausgerollt: run ${run_b}"
 current_is "deploy: current zeigt auf neuen Commit" "releases/${commit_b}"
 state_run_is "deploy: Zustand hat neue Run-ID" "${run_b}"
+event_is "deploy: Ereignis deployed" 1 "\"event\":\"deployed\",\"run\":\"${run_b}\",\"commit\":\"${commit_b}\",\"previous\":\"${commit_a}\",\"exit\":0}"
 has "deploy: compose up mit neuen Images" "API_IMAGE=${new_api} NGINX_IMAGE=${new_nginx} LEGO_IMAGE=${new_lego}"
 has "deploy: compose mit festem Projektnamen" "compose -p identity-service-staging"
 has "deploy: compose ohne Pull und Build" "--no-build --pull never"
@@ -344,6 +363,7 @@ export FAKE_DECISION="first"
 deploy "kein Zustand: first" 0 "Den Erst-Schalter jetzt von Hand loeschen"
 current_is "first: current angelegt" "releases/${commit_b}"
 state_run_is "first: Zustand angelegt" "${run_b}"
+event_is "first: Ereignis ohne Vorgaenger" 1 "\"event\":\"deployed\",\"run\":\"${run_b}\",\"commit\":\"${commit_b}\",\"previous\":null,\"exit\":0}"
 has "first: Gegenprobe mit Dockerfile aus der Installation" "${work}/site/install.Dockerfile"
 ping_is "first: ok-Ping" "${ping_url}" "deploy-staging exit 0"
 has "first: lego als Einmal-Lauf im Profil acme" "compose -p identity-service-staging --project-directory ${sd}/releases/${commit_b} -f ${sd}/releases/${commit_b}/compose.yaml -f ${sd}/releases/${commit_b}/compose.staging.yaml --profile acme run --rm -T --pull never --publish 0.0.0.0:80:8080 lego"
@@ -431,6 +451,7 @@ hasnt "noop: kein compose" "docker compose"
 hasnt "noop: kein lego" "--profile acme"
 hasnt "noop: kein Pruef-Gate" "attest "
 ping_is "noop: ok-Ping" "${ping_url}" "deploy-staging exit 0"
+event_is "noop: kein Ereignis" 0 ""
 
 reset
 with_current
@@ -439,6 +460,26 @@ export FAKE_BAD_API="${old_api}"
 deploy "noop, Stand ungesund" 12 "laufende Stand ist ungesund"
 hasnt "noop ungesund: kein compose" "docker compose"
 ping_is "noop ungesund: fail-Ping mit Code" "${ping_url}/fail" "deploy-staging exit 12"
+event_is "noop ungesund: Ereignis unhealthy" 1 "\"event\":\"unhealthy\",\"run\":\"${run_a}\",\"commit\":\"${commit_a}\",\"previous\":null,\"exit\":12}"
+deploy "noop, Stand weiter ungesund" 12 "laufende Stand ist ungesund"
+event_is "noop weiter ungesund: keine zweite Zeile" 1 "\"exit\":12}"
+unset FAKE_BAD_API
+deploy "noop, Stand wieder gesund" 0 "Ereignis: recovered"
+event_is "noop wieder gesund: Ereignis recovered" 2 "\"previous\":null,\"exit\":0}"
+
+echo "== Ereignisprotokoll scheitert: Exit-Code und Deploy bleiben (E-5-215)"
+reset
+with_current
+mkdir "${sd}/events.jsonl"
+deploy "Protokoll nicht schreibbar, Deploy gruen" 0 "Ereignis nicht protokolliert"
+state_run_is "Protokoll rot: Zustand trotzdem neu" "${run_b}"
+count "Protokoll rot: kein Rueckweg" "docker compose" 1
+ping_is "Protokoll rot: ok-Ping" "${ping_url}" "deploy-staging exit 0"
+reset
+with_current
+mkdir "${sd}/events.jsonl"
+export FAKE_BAD_API="${new_api}"
+deploy "Protokoll nicht schreibbar, Rueckweg meldet weiter Exit 9" 9 "Ereignis nicht protokolliert"
 
 echo "== Zeitbudget vor dem Umschalten (Exit 14, E-5-212)"
 # Unit und Skript muessen dieselbe Grenze nennen (eine Wahrheit).
@@ -467,6 +508,7 @@ hasnt "Zeitbudget: kein compose up" "up -d"
 current_is "Zeitbudget: current unveraendert" "releases/${commit_a}"
 state_run_is "Zeitbudget: Zustand unveraendert" "${run_a}"
 ping_is "Zeitbudget: fail-Ping mit Code" "${ping_url}/fail" "deploy-staging exit 14"
+event_is "Zeitbudget: kein Ereignis (nichts geaendert)" 0 ""
 
 reset
 export FAKE_DECISION="first" FAKE_ELAPSED=$((last_ok + 1))
@@ -494,6 +536,33 @@ export FAKE_DECISION="noop" FAKE_RUN="${run_a}" FAKE_COMMIT="${commit_a}" FAKE_B
 export FAKE_ELAPSED=99999
 deploy "noop: Zeitbudget ohne Bedeutung (nichts wird umgeschaltet)" 0 "Nichts zu tun"
 
+echo "== Abbruch durch Signal: nie als Erfolg gemeldet"
+for sig in HUP:129 INT:130 TERM:143; do
+  reset
+  with_current
+  export FAKE_SIGNAL_AT="pull" FAKE_SIGNAL="${sig%:*}"
+  deploy "${sig%:*} beim Pull" "${sig#*:}" "Abbruch durch Signal ${sig%:*}"
+  hasnt "${sig%:*} beim Pull: kein compose up" "up -d"
+  event_is "${sig%:*} beim Pull: kein Ereignis" 0 ""
+  ping_is "${sig%:*} beim Pull: fail-Ping" "${ping_url}/fail" "deploy-staging exit ${sig#*:}"
+done
+for at in up health; do
+  reset
+  with_current
+  export FAKE_SIGNAL_AT="${at}" FAKE_SIGNAL="TERM"
+  deploy "TERM bei ${at}" 143 "Abbruch durch Signal TERM"
+  event_is "TERM bei ${at}: kein deployed" 0 ""
+  state_run_is "TERM bei ${at}: Zustand alt (naechster Lauf wiederholt)" "${run_a}"
+done
+reset
+with_current
+export FAKE_DECISION="noop" FAKE_RUN="${run_a}" FAKE_COMMIT="${commit_a}" FAKE_BUNDLE="${bundle_a}"
+export FAKE_BAD_API="${old_api}"
+deploy "Stoerung vor dem Signal" 12 "laufende Stand ist ungesund"
+export FAKE_SIGNAL_AT="health" FAKE_SIGNAL="TERM"
+deploy "TERM waehrend einer Stoerung" 143 "Abbruch durch Signal TERM"
+event_is "TERM waehrend einer Stoerung: kein recovered" 1 "\"exit\":12}"
+
 echo "== Sperre und Ping"
 reset
 with_current
@@ -501,6 +570,7 @@ export FAKE_FLOCK_EXIT=1
 deploy "Sperre belegt" 0 "Sperre belegt (Deploy oder API-Neustart)"
 hasnt "Sperre: keine Freigabe geholt" "fetch "
 hasnt "Sperre: kein Ping" "ping "
+event_is "Sperre: kein Ereignis" 0 ""
 
 reset
 with_current
@@ -665,6 +735,7 @@ state_run_is "Rueckweg: Zustand bleibt alt" "${run_a}"
 has "Rueckweg: compose up mit alten Images" "API_IMAGE=${old_api} NGINX_IMAGE=${old_nginx} LEGO_IMAGE=${old_lego}"
 has "Rueckweg: compose mit altem Release-Ordner" "--project-directory ${sd}/releases/${commit_a}"
 ping_is "Rueckweg: fail-Ping mit Code" "${ping_url}/fail" "deploy-staging exit 9"
+event_is "Rueckweg: Ereignis rolled_back" 1 "\"event\":\"rolled_back\",\"run\":\"${run_b}\",\"commit\":\"${commit_b}\",\"previous\":\"${commit_a}\",\"exit\":9}"
 
 reset
 with_current
@@ -677,6 +748,7 @@ with_current
 export FAKE_BAD_API="${new_api} ${old_api}"
 deploy "Health rot, Rueckweg ungesund" 10 "Rueckweg ungesund"
 state_run_is "Rueckweg ungesund: Zustand bleibt alt" "${run_a}"
+event_is "Rueckweg ungesund: Ereignis failed" 1 "\"event\":\"failed\",\"run\":\"${run_b}\",\"commit\":\"${commit_b}\",\"previous\":\"${commit_a}\",\"exit\":10}"
 
 reset
 with_current
@@ -750,6 +822,7 @@ echo "== current und Zustand (Exit 11)"
 reset
 mkdir "${sd}/current"
 deploy "current nicht umstellbar" 11 "current nicht umgestellt"
+event_is "current rot: Ereignis deployed (neuer Stand laeuft)" 1 "\"exit\":0}"
 if [ ! -e "${sd}/state" ]; then ok "current rot: kein Zustand"; else bad "current rot: Zustand geschrieben"; fi
 if [ -z "$(find "${sd}" -maxdepth 1 -name '.current.*')" ]; then ok "current rot: kein temporaerer Link"; else bad "current rot: temporaerer Link uebrig"; fi
 
@@ -758,6 +831,11 @@ with_current
 mkdir "${sd}/state.dir" && rm -f "${sd}/state" && mv "${sd}/state.dir" "${sd}/state"
 deploy "Zustand nicht schreibbar" 11 "Zustand nicht geschrieben"
 current_is "Zustand rot: current schon neu (naechster Lauf wiederholt)" "releases/${commit_b}"
+event_is "Zustand rot: Ereignis deployed (neuer Stand laeuft)" 1 "\"exit\":0}"
+rmdir "${sd}/state"
+release_state_render "${run_a}" "${commit_a}" "${bundle_a}" >"${sd}/state"
+deploy "Zustand rot: naechster Lauf schliesst ab" 0 "Ausgerollt: run ${run_b}"
+event_is "Zustand rot: keine zweite Zeile" 1 "\"exit\":0}"
 
 # =============================================================================
 echo
